@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /login
+Disallow: /my-bookings
+
+Sitemap: https://panchibeautystudio.vercel.app/sitemap.xml

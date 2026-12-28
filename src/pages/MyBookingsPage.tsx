@@ -75,18 +75,21 @@ export function MyBookingsPage() {
   };
 
   return (
-    <div className="bg-[#FDFBF8] min-h-[80vh]">
-      <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
+    <div className="bg-[#FAF7F2] min-h-[80vh]">
+      <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-2">
-              Shop Reception Pass
-            </p>
-            <h1 className="font-serif text-4xl font-semibold text-[#261F1E]">
+            <div className="flex items-center gap-2.5 mb-2">
+              <span className="w-6 h-px bg-[#B08D57]" />
+              <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
+                Shop Reception Pass
+              </p>
+            </div>
+            <h1 className="font-serif text-4xl font-semibold text-[#241C1B]">
               My Bookings
             </h1>
             {user?.email && (
-              <p className="text-xs text-[#655553] mt-1">
+              <p className="text-xs text-[#5F4F4D] mt-1">
                 {user.email} · Show your Booking ID or give your User ID &amp; Password at studio
                 reception
               </p>
@@ -94,7 +97,7 @@ export function MyBookingsPage() {
           </div>
           <Link
             to="/booking"
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors whitespace-nowrap shadow-xs"
           >
             <span>New Appointment</span>
             <ArrowRight className="w-4 h-4" />
@@ -106,7 +109,7 @@ export function MyBookingsPage() {
         {errorMsg && (
           <div
             role="alert"
-            className="mb-6 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-sm text-[#7F3845]"
+            className="mb-6 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-sm text-[#6E2937]"
           >
             {errorMsg}
           </div>
@@ -117,7 +120,7 @@ export function MyBookingsPage() {
             {[1, 2, 3].map((i) => (
               <div
                 key={i}
-                className="h-28 rounded-xl bg-white border border-[#E8DCD9] animate-pulse"
+                className="h-28 rounded-xl bg-white border border-[#E7DCD6] animate-pulse"
               />
             ))}
           </div>
@@ -126,18 +129,18 @@ export function MyBookingsPage() {
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-            className="bg-white border border-[#E8DCD9] rounded-xl py-16 px-6 text-center"
+            className="bg-white border border-[#E7DCD6] rounded-xl py-16 px-6 text-center shadow-2xs"
           >
-            <h2 className="font-serif text-2xl font-semibold text-[#261F1E] mb-2">
+            <h2 className="font-serif text-2xl font-semibold text-[#241C1B] mb-2">
               No appointments yet
             </h2>
-            <p className="text-sm text-[#655553] mb-6 max-w-md mx-auto">
+            <p className="text-sm text-[#5F4F4D] mb-6 max-w-md mx-auto">
               You haven&apos;t booked a studio visit yet. Explore our services and reserve
               your preferred slot in seconds.
             </p>
             <Link
               to="/booking"
-              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-2.5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors"
             >
               <span>Book Your First Appointment</span>
               <ArrowRight className="w-4 h-4" />
@@ -157,16 +160,16 @@ export function MyBookingsPage() {
                     delay: Math.min(index * 0.05, 0.3),
                     ease: [0.16, 1, 0.3, 1],
                   }}
-                  className="bg-white border border-[#E8DCD9] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 hover:border-[#D5C3BE] transition-colors"
+                  className="bg-white border border-[#E7DCD6] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 hover:border-[#C7A76C] transition-colors shadow-2xs"
                 >
                   <div className="space-y-1.5 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655553]">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5F4F4D]">
                       <StatusLabel status={booking.status} />
                       <span aria-hidden="true">·</span>
                       <button
                         type="button"
                         onClick={() => handleCopyCode(booking.id)}
-                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#9E4B5A] hover:text-[#7F3845] cursor-pointer tabular-nums"
+                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#8C3949] hover:text-[#6E2937] cursor-pointer tabular-nums"
                         title="Copy Booking ID for shop reception"
                       >
                         <span>ID: {code}</span>
@@ -186,29 +189,29 @@ export function MyBookingsPage() {
                         })}
                       </span>
                     </div>
-                    <h2 className="font-serif text-xl font-semibold text-[#261F1E]">
+                    <h2 className="font-serif text-xl font-semibold text-[#241C1B]">
                       {booking.serviceName}
                     </h2>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#655553] tabular-nums pt-0.5">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F4F4D] tabular-nums pt-0.5">
                       <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#A68246]" />
+                        <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
                         {booking.bookingDate}
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#A68246]" />
+                        <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
                         {booking.timeSlot}
                       </span>
                       <span>{booking.phone}</span>
                     </div>
                     {booking.notes && (
-                      <p className="text-xs text-[#655553] pt-1">
+                      <p className="text-xs text-[#5F4F4D] pt-1">
                         Note: {booking.notes}
                       </p>
                     )}
                   </div>
 
                   <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
-                    <span className="text-base font-semibold text-[#261F1E] tabular-nums">
+                    <span className="text-base font-semibold text-[#241C1B] tabular-nums">
                       {formatINR(booking.servicePrice)} onwards
                     </span>
                     {(booking.status === 'pending' || booking.status === 'confirmed') && (
@@ -216,7 +219,7 @@ export function MyBookingsPage() {
                         type="button"
                         disabled={cancellingId === booking.id}
                         onClick={() => handleCancel(booking.id)}
-                        className="px-3.5 py-1.5 text-xs font-medium text-[#9E4B5A] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
+                        className="px-3.5 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
                       >
                         {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
                       </button>

@@ -6,6 +6,7 @@ import { ToastProvider } from './contexts/ToastContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { SeoHead } from './components/SeoHead';
 import { AIChatButton } from './components/AIChatButton';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
@@ -76,6 +77,7 @@ export default function App() {
         <AuthProvider>
           <ToastProvider>
             <BrowserRouter>
+              <SeoHead />
               <ScrollToTop />
               <div className="min-h-screen flex flex-col bg-[#FDFBF8] text-[#261F1E]">
                 <Navbar />

@@ -8,7 +8,6 @@ import {
   X,
   Trash2,
   Star,
-  Lock,
   Eye,
   EyeOff,
   CheckCircle2,
@@ -267,31 +266,33 @@ export function AdminPage() {
   // Open Admin Portal with any valid User ID (Email) & Password
   if (!user) {
     return (
-      <div className="bg-[#FDFBF8] min-h-[82vh] flex items-center justify-center px-5 sm:px-8 py-14">
+      <div className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] min-h-[82vh] flex items-center justify-center px-5 sm:px-8 py-14">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-md w-full bg-white border border-[#E8DCD9] rounded-xl p-8 shadow-sm space-y-6"
+          className="max-w-md w-full bg-white border border-[#E5D5C5] rounded-xl p-8 shadow-sm space-y-6"
         >
           <div className="text-center space-y-2">
-            <div className="w-11 h-11 rounded-full bg-[#FBF4F3] border border-[#E8DCD9] text-[#9E4B5A] mx-auto flex items-center justify-center">
-              <Lock className="w-5 h-5" />
-            </div>
+            <img
+              src={STUDIO.logo}
+              alt="Panchi Beauty Studio crest"
+              className="w-16 h-16 rounded-xl object-cover border border-[#C7A76C] bg-[#141414] mx-auto shadow-xs"
+            />
             <p className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#A68246]">
               Reception &amp; Appointment Check
             </p>
-            <h1 className="font-serif text-3xl font-semibold text-[#261F1E]">
+            <h1 className="font-serif text-3xl font-semibold text-[#241C1B]">
               Admin Portal
             </h1>
-            <p className="text-xs text-[#655553] leading-relaxed">
+            <p className="text-xs text-[#5F4F4D] leading-relaxed">
               Enter your registered User ID (Email) and Password to open the portal and check
               appointments.
             </p>
           </div>
 
           {!supabaseReady && (
-            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed">
+            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937] leading-relaxed">
               Supabase environment variables (<code className="font-mono">VITE_SUPABASE_URL</code>{' '}
               and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>) are not configured
               yet.
@@ -301,7 +302,7 @@ export function AdminPage() {
           {loginError && (
             <div
               role="alert"
-              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845]"
+              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937]"
             >
               {loginError}
             </div>
@@ -311,7 +312,7 @@ export function AdminPage() {
             <div>
               <label
                 htmlFor="portal-email"
-                className="block text-xs font-medium text-[#261F1E] mb-1.5"
+                className="block text-xs font-medium text-[#241C1B] mb-1.5"
               >
                 User ID (Email)
               </label>
@@ -323,14 +324,14 @@ export function AdminPage() {
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 placeholder="Enter user email"
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
+                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="portal-password"
-                className="block text-xs font-medium text-[#261F1E] mb-1.5"
+                className="block text-xs font-medium text-[#241C1B] mb-1.5"
               >
                 Password
               </label>
@@ -343,13 +344,13 @@ export function AdminPage() {
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Enter password"
-                  className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
+                  className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowAdminPass((prev) => !prev)}
                   aria-label={showAdminPass ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#655553] hover:text-[#261F1E] cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5F4F4D] hover:text-[#241C1B] cursor-pointer"
                 >
                   {showAdminPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
@@ -359,15 +360,15 @@ export function AdminPage() {
             <button
               type="submit"
               disabled={loginSubmitting}
-              className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
             >
               {loginSubmitting ? 'Checking User ID...' : 'Open Portal'}
             </button>
           </form>
 
-          <p className="text-center text-xs text-[#655553]">
+          <p className="text-center text-xs text-[#5F4F4D]">
             Don&apos;t have an account yet?{' '}
-            <Link to="/login" className="text-[#9E4B5A] underline underline-offset-2 font-medium">
+            <Link to="/login" className="text-[#8C3949] underline underline-offset-2 font-medium">
               Create account or sign in
             </Link>
           </p>
@@ -377,18 +378,25 @@ export function AdminPage() {
   }
 
   return (
-    <div className="bg-[#FDFBF8] min-h-[82vh]">
+    <div className="bg-[#FAF7F2] min-h-[82vh]">
       {/* Header */}
-      <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
+      <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-1">
-              Reception Desk &amp; Appointment Portal
-            </p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#261F1E]">
-              {STUDIO.name} Portal
-            </h1>
-            <p className="text-xs text-[#655553] mt-1">Signed in User ID: {user.email}</p>
+          <div className="flex items-center gap-3.5">
+            <img
+              src={STUDIO.logo}
+              alt="Panchi Beauty Studio crest"
+              className="w-12 h-12 rounded-xl object-cover border border-[#C7A76C] bg-[#141414] shadow-xs shrink-0 hidden sm:block"
+            />
+            <div>
+              <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-1">
+                Reception Desk &amp; Appointment Portal
+              </p>
+              <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#241C1B]">
+                {STUDIO.name} Portal
+              </h1>
+              <p className="text-xs text-[#5F4F4D] mt-1">Signed in User ID: {user.email}</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -396,7 +404,7 @@ export function AdminPage() {
               type="button"
               onClick={loadAll}
               disabled={loading}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-[#261F1E] bg-white border border-[#E8DCD9] rounded-md hover:bg-[#FDFBF8] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-[#241C1B] bg-white border border-[#D9C49C] rounded-md hover:bg-[#FAF7F2] transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -404,7 +412,7 @@ export function AdminPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>Switch / Logout</span>
@@ -417,8 +425,8 @@ export function AdminPage() {
         {/* Summary KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {[
-            { label: 'Total Bookings', value: summary.total, tone: 'text-[#261F1E]' },
-            { label: "Today's Appointments", value: summary.todayCount, tone: 'text-[#9E4B5A]' },
+            { label: 'Total Bookings', value: summary.total, tone: 'text-[#241C1B]' },
+            { label: "Today's Appointments", value: summary.todayCount, tone: 'text-[#8C3949]' },
             { label: 'Pending Confirmation', value: summary.pendingCount, tone: 'text-[#8C6825]' },
             {
               label: 'Revenue (Completed)',
@@ -431,9 +439,9 @@ export function AdminPage() {
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, delay: idx * 0.05, ease: [0.16, 1, 0.3, 1] }}
-              className="bg-white border border-[#E8DCD9] rounded-xl p-5"
+              className="bg-white border border-[#E7DCD6] rounded-xl p-5 shadow-2xs"
             >
-              <p className="text-xs text-[#655553] mb-1">{kpi.label}</p>
+              <p className="text-xs text-[#5F4F4D] mb-1">{kpi.label}</p>
               <p className={`font-serif text-3xl font-semibold tabular-nums ${kpi.tone}`}>
                 {kpi.value}
               </p>
@@ -445,7 +453,7 @@ export function AdminPage() {
         <div
           role="tablist"
           aria-label="Admin sections"
-          className="flex flex-wrap items-center gap-2 border-b border-[#E8DCD9] pb-3"
+          className="flex flex-wrap items-center gap-2 border-b border-[#E7DCD6] pb-3"
         >
           <button
             type="button"
@@ -454,8 +462,8 @@ export function AdminPage() {
             onClick={() => setActiveTab('bookings')}
             className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
               activeTab === 'bookings'
-                ? 'bg-[#9E4B5A] text-white'
-                : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
             }`}
           >
             {isAdmin ? `All Bookings (${bookings.length})` : `User Appointments (${bookings.length})`}
@@ -467,8 +475,8 @@ export function AdminPage() {
             onClick={() => setActiveTab('reception')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'reception'
-                ? 'bg-[#9E4B5A] text-white'
-                : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -482,8 +490,8 @@ export function AdminPage() {
               onClick={() => setActiveTab('reviews')}
               className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
                 activeTab === 'reviews'
-                  ? 'bg-[#9E4B5A] text-white'
-                  : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
+                  ? 'bg-[#8C3949] text-white'
+                  : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
               }`}
             >
               Reviews Moderation ({reviews.length})

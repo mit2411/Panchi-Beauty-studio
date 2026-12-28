@@ -1,6 +1,8 @@
 export const STUDIO = {
   name: 'Panchi Beauty Studio',
   tagline: 'Hair, Make-Up, Nail Art & Skin Studio in Godhra',
+  siteUrl: 'https://panchibeautystudio.vercel.app',
+  logo: '/assets/aistudio/123_b55fc1ce.jpeg',
   googleRating: 4.3,
   phones: ['8511284869'] as const,
   email: 'panchibridalstudio@gmail.com',
@@ -18,6 +20,7 @@ export const STUDIO = {
     'Founded in the heart of Shala Pol, Kachhiyawad, Godhra, Panchi Beauty Studio is led by passionate makeup artists dedicated to timeless makeup, traditional draping, hair artistry, nail art, and skin care. Every guest is cared for with patience, hygiene, and genuine professional products.',
   heroImage: '/assets/aistudio/11_128359ac.webp',
   images: {
+    logo: '/assets/aistudio/123_b55fc1ce.jpeg',
     emeraldKundan: '/assets/aistudio/1_c731a403.webp',
     storefront: '/assets/aistudio/2_fa0f4784.webp',
     bunRed: '/assets/aistudio/3_dd894fc2.webp',

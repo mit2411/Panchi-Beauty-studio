@@ -1,0 +1,21 @@
+{
+  "name": "Panchi Beauty Studio",
+  "short_name": "Panchi Studio",
+  "description": "Hair, Make-Up, Nail Art & Skin Studio in Shala Pol, Godhra.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FDFBF8",
+  "theme_color": "#9E4B5A",
+  "icons": [
+    {
+      "src": "/assets/aistudio/123_b55fc1ce.jpeg",
+      "sizes": "192x192",
+      "type": "image/jpeg"
+    },
+    {
+      "src": "/assets/aistudio/123_b55fc1ce.jpeg",
+      "sizes": "512x512",
+      "type": "image/jpeg"
+    }
+  ]
+}

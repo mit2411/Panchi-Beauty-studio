@@ -76,19 +76,27 @@ export function LoginPage() {
   };
 
   return (
-    <div className="bg-[#FDFBF8] min-h-[88vh] flex flex-col justify-between">
+    <div className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] min-h-[88vh] flex flex-col justify-between">
       {/* Top bar with Home button */}
       <div className="w-full max-w-7xl mx-auto px-5 sm:px-8 py-5 flex items-center justify-between">
         <Link
           to="/"
-          className="inline-flex items-center gap-2 text-xs font-medium text-[#655553] hover:text-[#261F1E] bg-white border border-[#E8DCD9] px-3.5 py-2 rounded-md shadow-2xs transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-medium text-[#5F4F4D] hover:text-[#241C1B] bg-white border border-[#D9C49C] px-3.5 py-2 rounded-md shadow-2xs transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Back to Home</span>
         </Link>
-        <span className="font-serif text-lg font-semibold text-[#261F1E]">
-          {STUDIO.name}
-        </span>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 font-serif text-lg font-semibold text-[#241C1B]"
+        >
+          <img
+            src={STUDIO.logo}
+            alt="Panchi Beauty Studio logo"
+            className="w-8 h-8 rounded-full object-cover border border-[#C7A76C] bg-[#141414]"
+          />
+          <span>{STUDIO.name}</span>
+        </Link>
       </div>
 
       <div className="flex-1 flex items-center justify-center px-5 sm:px-8 py-6">
@@ -96,20 +104,25 @@ export function LoginPage() {
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-md w-full bg-white border border-[#E8DCD9] rounded-xl p-8 shadow-sm space-y-6"
+          className="max-w-md w-full bg-white border border-[#E5D5C5] rounded-xl p-8 shadow-sm space-y-6"
         >
-          <div className="text-center">
-            <h1 className="font-serif text-3xl font-semibold text-[#261F1E] mb-1.5">
+          <div className="text-center space-y-2">
+            <img
+              src={STUDIO.logo}
+              alt="Panchi Beauty Studio crest"
+              className="w-16 h-16 rounded-xl object-cover border border-[#C7A76C] bg-[#141414] mx-auto shadow-xs"
+            />
+            <h1 className="font-serif text-3xl font-semibold text-[#241C1B]">
               {tab === 'login' ? 'Sign In' : 'Create Account'}
             </h1>
-            <p className="text-xs text-[#655553] leading-relaxed">
+            <p className="text-xs text-[#5F4F4D] leading-relaxed">
               Sign in with your email and password to book appointments and check your
               bookings.
             </p>
           </div>
 
           {!isSupabaseConfigured && (
-            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] p-4 text-xs text-[#7F3845] space-y-3">
+            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] p-4 text-xs text-[#6E2937] space-y-3">
               <p className="font-semibold text-sm">Connect Supabase Anon Key</p>
               <p className="leading-relaxed">
                 Paste your Supabase public anon key below to connect in this browser:
@@ -133,12 +146,12 @@ export function LoginPage() {
                   placeholder="Paste anon / publishable key"
                   value={anonKeyInput}
                   onChange={(e) => setAnonKeyInput(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded border border-[#E6C5CB] bg-white text-[#261F1E]"
+                  className="w-full px-3 py-2 text-xs rounded border border-[#E6C5CB] bg-white text-[#241C1B]"
                   required
                 />
                 <button
                   type="submit"
-                  className="w-full py-2 bg-[#7F3845] text-white rounded font-medium text-xs hover:bg-[#652d37] transition-colors cursor-pointer"
+                  className="w-full py-2 bg-[#6E2937] text-white rounded font-medium text-xs hover:bg-[#58202c] transition-colors cursor-pointer"
                 >
                   Save &amp; Connect Supabase
                 </button>
@@ -150,7 +163,7 @@ export function LoginPage() {
           <div
             role="tablist"
             aria-label="Authentication mode"
-            className="grid grid-cols-2 gap-1 p-1 bg-[#FBF4F3] rounded-lg border border-[#EFE6E3]"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#F9F1F2] rounded-lg border border-[#EFE6E3]"
           >
             <button
               type="button"
@@ -162,8 +175,8 @@ export function LoginPage() {
               }}
               className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 tab === 'login'
-                  ? 'bg-white text-[#261F1E] shadow-xs'
-                  : 'text-[#655553] hover:text-[#261F1E]'
+                  ? 'bg-white text-[#241C1B] shadow-xs'
+                  : 'text-[#5F4F4D] hover:text-[#241C1B]'
               }`}
             >
               Sign In
@@ -178,8 +191,8 @@ export function LoginPage() {
               }}
               className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                 tab === 'signup'
-                  ? 'bg-white text-[#261F1E] shadow-xs'
-                  : 'text-[#655553] hover:text-[#261F1E]'
+                  ? 'bg-white text-[#241C1B] shadow-xs'
+                  : 'text-[#5F4F4D] hover:text-[#241C1B]'
               }`}
             >
               Create Account
@@ -198,7 +211,7 @@ export function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed"
+              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937] leading-relaxed"
             >
               {errorMsg}
             </div>
@@ -209,7 +222,7 @@ export function LoginPage() {
               <div>
                 <label
                   htmlFor="auth-name"
-                  className="block text-xs font-medium text-[#261F1E] mb-1.5"
+                  className="block text-xs font-medium text-[#241C1B] mb-1.5"
                 >
                   Full Name
                 </label>
@@ -220,7 +233,7 @@ export function LoginPage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder="Enter your full name"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
                 />
               </div>
             )}
@@ -228,7 +241,7 @@ export function LoginPage() {
             <div>
               <label
                 htmlFor="auth-email"
-                className="block text-xs font-medium text-[#261F1E] mb-1.5"
+                className="block text-xs font-medium text-[#241C1B] mb-1.5"
               >
                 Email Address
               </label>
@@ -240,14 +253,14 @@ export function LoginPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
+                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="auth-password"
-                className="block text-xs font-medium text-[#261F1E] mb-1.5"
+                className="block text-xs font-medium text-[#241C1B] mb-1.5"
               >
                 Password
               </label>
@@ -260,14 +273,14 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 6 characters"
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
+                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors disabled:opacity-60 cursor-pointer"
+              className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
             >
               {submitting
                 ? 'Please wait...'
