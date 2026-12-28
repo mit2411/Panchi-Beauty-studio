@@ -16,13 +16,14 @@ import {
   KeyRound,
   Calendar,
   Clock,
-  ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   BookingRecord,
+  cancelOwnBooking,
   fetchAllBookings,
+  fetchUserBookings,
   formatBookingCode,
   updateBookingStatus,
   verifyCustomerBookingsByCredentials,
@@ -66,7 +67,7 @@ export function AdminPage() {
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
 
   // Reception Desk Check-In state
-  const [receptionMode, setReceptionMode] = useState<ReceptionMode>('code_or_phone');
+  const [receptionMode, setReceptionMode] = useState<ReceptionMode>('credentials');
   const [receptionQuery, setReceptionQuery] = useState('');
   const [custEmail, setCustEmail] = useState('');
   const [custPassword, setCustPassword] = useState('');
@@ -80,44 +81,50 @@ export function AdminPage() {
   } | null>(null);
 
   const loadAll = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!user) return;
     setLoading(true);
     setErrorMsg('');
     try {
-      const [allBookings, allReviews] = await Promise.all([
-        fetchAllBookings(),
-        fetchReviews(200),
-      ]);
-      setBookings(allBookings);
-      setReviews(allReviews);
+      if (isAdmin) {
+        const [allBookings, allReviews] = await Promise.all([
+          fetchAllBookings(),
+          fetchReviews(200),
+        ]);
+        setBookings(allBookings);
+        setReviews(allReviews);
+      } else {
+        const ownBookings = await fetchUserBookings(user.id);
+        setBookings(ownBookings);
+        setReviews([]);
+      }
     } catch (error) {
       setErrorMsg(
         error instanceof Error
           ? error.message
-          : 'Could not load dashboard records. Confirm this owner account has admin access in Supabase.'
+          : 'Could not load appointments. Please try again.'
       );
     } finally {
       setLoading(false);
     }
-  }, [isAdmin]);
+  }, [user, isAdmin]);
 
   useEffect(() => {
-    if (authReady && isAdmin) {
+    if (authReady && user) {
       loadAll();
     }
-  }, [authReady, isAdmin, loadAll]);
+  }, [authReady, user, loadAll]);
 
-  const handleAdminSignIn = async (e: FormEvent) => {
+  const handlePortalSignIn = async (e: FormEvent) => {
     e.preventDefault();
     setLoginError('');
     setLoginSubmitting(true);
     try {
       await signInWithEmail(loginEmail, loginPassword);
       setLoginPassword('');
-      showToast('Signed in to Owner Portal.', 'success');
+      showToast('Admin Portal unlocked.', 'success');
     } catch (error) {
       setLoginError(
-        error instanceof Error ? error.message : 'Invalid owner credentials.'
+        error instanceof Error ? error.message : 'Invalid User ID or password.'
       );
     } finally {
       setLoginSubmitting(false);
@@ -172,7 +179,13 @@ export function AdminPage() {
   const handleStatusChange = async (bookingId: string, nextStatus: BookingStatus) => {
     setUpdatingId(bookingId);
     try {
-      await updateBookingStatus(bookingId, nextStatus);
+      if (isAdmin) {
+        await updateBookingStatus(bookingId, nextStatus);
+      } else if (nextStatus === 'cancelled') {
+        await cancelOwnBooking(bookingId);
+      } else {
+        throw new Error('Only studio staff can confirm or complete appointments.');
+      }
       setBookings((prev) =>
         prev.map((item) =>
           item.id === bookingId ? { ...item, status: nextStatus } : item
@@ -189,8 +202,11 @@ export function AdminPage() {
           : null
       );
       showToast(`Appointment status updated to ${nextStatus}.`, 'success');
-    } catch {
-      showToast('Failed to update appointment status.', 'error');
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Failed to update appointment status.',
+        'error'
+      );
     } finally {
       setUpdatingId(null);
     }
@@ -236,8 +252,8 @@ export function AdminPage() {
 
   const handleLogout = async () => {
     await signOut();
-    showToast('Signed out of Owner Portal.', 'info');
-    navigate('/');
+    showToast('Signed out of Admin Portal.', 'info');
+    navigate('/admin');
   };
 
   if (!authReady) {
@@ -248,8 +264,8 @@ export function AdminPage() {
     );
   }
 
-  // Dedicated Owner-Only Login Gate
-  if (!user || !isAdmin) {
+  // Open Admin Portal with any valid User ID (Email) & Password
+  if (!user) {
     return (
       <div className="bg-[#FDFBF8] min-h-[82vh] flex items-center justify-center px-5 sm:px-8 py-14">
         <motion.div
@@ -260,17 +276,17 @@ export function AdminPage() {
         >
           <div className="text-center space-y-2">
             <div className="w-11 h-11 rounded-full bg-[#FBF4F3] border border-[#E8DCD9] text-[#9E4B5A] mx-auto flex items-center justify-center">
-              {user ? <ShieldAlert className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
+              <Lock className="w-5 h-5" />
             </div>
             <p className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#A68246]">
-              Restricted Access
+              Reception &amp; Appointment Check
             </p>
             <h1 className="font-serif text-3xl font-semibold text-[#261F1E]">
-              Owner Admin Portal
+              Admin Portal
             </h1>
             <p className="text-xs text-[#655553] leading-relaxed">
-              Only the {STUDIO.name} owner can unlock this portal using the owner User ID and
-              password to verify shop check-ins and manage appointments.
+              Enter your registered User ID (Email) and Password to open the portal and check
+              appointments.
             </p>
           </div>
 
@@ -279,30 +295,6 @@ export function AdminPage() {
               Supabase environment variables (<code className="font-mono">VITE_SUPABASE_URL</code>{' '}
               and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>) are not configured
               yet.
-            </div>
-          )}
-
-          {user && !isAdmin && (
-            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3.5 text-xs text-[#7F3845] space-y-3">
-              <p className="leading-relaxed">
-                Signed in as customer account <strong>{user.email}</strong>. This portal is strictly
-                for the studio owner.
-              </p>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="px-3.5 py-1.5 bg-[#9E4B5A] text-white rounded font-medium hover:bg-[#7F3845] transition-colors cursor-pointer"
-                >
-                  Sign Out &amp; Use Owner ID
-                </button>
-                <Link
-                  to="/my-bookings"
-                  className="underline font-medium text-[#7F3845] hover:text-[#261F1E]"
-                >
-                  Go to My Bookings
-                </Link>
-              </div>
             </div>
           )}
 
@@ -315,42 +307,42 @@ export function AdminPage() {
             </div>
           )}
 
-          <form onSubmit={handleAdminSignIn} className="space-y-4">
+          <form onSubmit={handlePortalSignIn} className="space-y-4">
             <div>
               <label
-                htmlFor="admin-email"
+                htmlFor="portal-email"
                 className="block text-xs font-medium text-[#261F1E] mb-1.5"
               >
-                Owner User ID (Email)
+                User ID (Email)
               </label>
               <input
-                id="admin-email"
+                id="portal-email"
                 type="email"
                 required
                 autoComplete="username"
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
-                placeholder="panchibridalstudio@gmail.com"
+                placeholder="Enter user email"
                 className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
               />
             </div>
 
             <div>
               <label
-                htmlFor="admin-password"
+                htmlFor="portal-password"
                 className="block text-xs font-medium text-[#261F1E] mb-1.5"
               >
-                Owner Password
+                Password
               </label>
               <div className="relative">
                 <input
-                  id="admin-password"
+                  id="portal-password"
                   type={showAdminPass ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Enter owner password"
+                  placeholder="Enter password"
                   className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
                 />
                 <button
@@ -369,9 +361,16 @@ export function AdminPage() {
               disabled={loginSubmitting}
               className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors disabled:opacity-60 cursor-pointer"
             >
-              {loginSubmitting ? 'Verifying Owner...' : 'Unlock Admin Portal'}
+              {loginSubmitting ? 'Checking User ID...' : 'Open Portal'}
             </button>
           </form>
+
+          <p className="text-center text-xs text-[#655553]">
+            Don&apos;t have an account yet?{' '}
+            <Link to="/login" className="text-[#9E4B5A] underline underline-offset-2 font-medium">
+              Create account or sign in
+            </Link>
+          </p>
         </motion.div>
       </div>
     );
@@ -384,12 +383,12 @@ export function AdminPage() {
         <div className="max-w-7xl mx-auto px-5 sm:px-8 py-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-1">
-              Owner Portal &amp; Reception Desk
+              Reception Desk &amp; Appointment Portal
             </p>
             <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#261F1E]">
-              {STUDIO.name} Admin
+              {STUDIO.name} Portal
             </h1>
-            <p className="text-xs text-[#655553] mt-1">Owner signed in: {user.email}</p>
+            <p className="text-xs text-[#655553] mt-1">Signed in User ID: {user.email}</p>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
@@ -408,7 +407,7 @@ export function AdminPage() {
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Logout</span>
+              <span>Switch / Logout</span>
             </button>
           </div>
         </div>
@@ -451,6 +450,19 @@ export function AdminPage() {
           <button
             type="button"
             role="tab"
+            aria-selected={activeTab === 'bookings'}
+            onClick={() => setActiveTab('bookings')}
+            className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+              activeTab === 'bookings'
+                ? 'bg-[#9E4B5A] text-white'
+                : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
+            }`}
+          >
+            {isAdmin ? `All Bookings (${bookings.length})` : `User Appointments (${bookings.length})`}
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={activeTab === 'reception'}
             onClick={() => setActiveTab('reception')}
             className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
@@ -460,34 +472,23 @@ export function AdminPage() {
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
-            <span>Reception Check-In</span>
+            <span>Reception Check-In (ID &amp; Pass)</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'bookings'}
-            onClick={() => setActiveTab('bookings')}
-            className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
-              activeTab === 'bookings'
-                ? 'bg-[#9E4B5A] text-white'
-                : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
-            }`}
-          >
-            All Bookings ({bookings.length})
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === 'reviews'}
-            onClick={() => setActiveTab('reviews')}
-            className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
-              activeTab === 'reviews'
-                ? 'bg-[#9E4B5A] text-white'
-                : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
-            }`}
-          >
-            Reviews Moderation ({reviews.length})
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === 'reviews'}
+              onClick={() => setActiveTab('reviews')}
+              className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums whitespace-nowrap ${
+                activeTab === 'reviews'
+                  ? 'bg-[#9E4B5A] text-white'
+                  : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E]'
+              }`}
+            >
+              Reviews Moderation ({reviews.length})
+            </button>
+          )}
         </div>
 
         {errorMsg && (
@@ -733,28 +734,30 @@ export function AdminPage() {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {b.status === 'pending' && (
-                                <button
-                                  type="button"
-                                  disabled={updatingId === b.id}
-                                  onClick={() => handleStatusChange(b.id, 'confirmed')}
-                                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#356347] rounded hover:opacity-90 cursor-pointer"
-                                >
-                                  Confirm
-                                </button>
-                              )}
-                              {(b.status === 'pending' || b.status === 'confirmed') && (
-                                <button
-                                  type="button"
-                                  disabled={updatingId === b.id}
-                                  onClick={() => handleStatusChange(b.id, 'completed')}
-                                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#9E4B5A] rounded hover:bg-[#7F3845] cursor-pointer"
-                                >
-                                  Mark Completed
-                                </button>
-                              )}
-                            </div>
+                            {isAdmin && (
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {b.status === 'pending' && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingId === b.id}
+                                    onClick={() => handleStatusChange(b.id, 'confirmed')}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#356347] rounded hover:opacity-90 cursor-pointer"
+                                  >
+                                    Confirm
+                                  </button>
+                                )}
+                                {(b.status === 'pending' || b.status === 'confirmed') && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingId === b.id}
+                                    onClick={() => handleStatusChange(b.id, 'completed')}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#9E4B5A] rounded hover:bg-[#7F3845] cursor-pointer"
+                                  >
+                                    Mark Completed
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -768,7 +771,7 @@ export function AdminPage() {
                     </h3>
                     <p className="text-xs text-[#655553] max-w-sm leading-relaxed">
                       Enter the customer&apos;s login Email &amp; Password to verify whether they
-                      have a scheduled appointment. Your owner session stays active.
+                      have a scheduled appointment.
                     </p>
                   </div>
                 ) : (
@@ -829,28 +832,30 @@ export function AdminPage() {
                               </div>
                             </div>
 
-                            <div className="flex flex-wrap items-center gap-2 shrink-0">
-                              {b.status === 'pending' && (
-                                <button
-                                  type="button"
-                                  disabled={updatingId === b.id}
-                                  onClick={() => handleStatusChange(b.id, 'confirmed')}
-                                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#356347] rounded hover:opacity-90 cursor-pointer"
-                                >
-                                  Confirm
-                                </button>
-                              )}
-                              {(b.status === 'pending' || b.status === 'confirmed') && (
-                                <button
-                                  type="button"
-                                  disabled={updatingId === b.id}
-                                  onClick={() => handleStatusChange(b.id, 'completed')}
-                                  className="px-3 py-1.5 text-xs font-medium text-white bg-[#9E4B5A] rounded hover:bg-[#7F3845] cursor-pointer"
-                                >
-                                  Mark Completed
-                                </button>
-                              )}
-                            </div>
+                            {isAdmin && (
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {b.status === 'pending' && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingId === b.id}
+                                    onClick={() => handleStatusChange(b.id, 'confirmed')}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#356347] rounded hover:opacity-90 cursor-pointer"
+                                  >
+                                    Confirm
+                                  </button>
+                                )}
+                                {(b.status === 'pending' || b.status === 'confirmed') && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingId === b.id}
+                                    onClick={() => handleStatusChange(b.id, 'completed')}
+                                    className="px-3 py-1.5 text-xs font-medium text-white bg-[#9E4B5A] rounded hover:bg-[#7F3845] cursor-pointer"
+                                  >
+                                    Mark Completed
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ))}
                       </div>
@@ -1015,24 +1020,37 @@ export function AdminPage() {
                               <StatusLabel status={booking.status} />
                             </td>
                             <td className="py-3.5 px-4">
-                              <select
-                                aria-label={`Change status for ${booking.fullName}`}
-                                value={booking.status}
-                                disabled={updatingId === booking.id}
-                                onChange={(e) =>
-                                  handleStatusChange(
-                                    booking.id,
-                                    e.target.value as BookingStatus
-                                  )
-                                }
-                                className="px-2.5 py-1.5 text-xs border border-[#E8DCD9] rounded bg-white text-[#261F1E] focus:outline-none focus:border-[#9E4B5A] disabled:opacity-60 cursor-pointer"
-                              >
-                                {STATUS_OPTIONS.map((status) => (
-                                  <option key={status} value={status}>
-                                    {status.charAt(0).toUpperCase() + status.slice(1)}
-                                  </option>
-                                ))}
-                              </select>
+                              {isAdmin ? (
+                                <select
+                                  aria-label={`Change status for ${booking.fullName}`}
+                                  value={booking.status}
+                                  disabled={updatingId === booking.id}
+                                  onChange={(e) =>
+                                    handleStatusChange(
+                                      booking.id,
+                                      e.target.value as BookingStatus
+                                    )
+                                  }
+                                  className="px-2.5 py-1.5 text-xs border border-[#E8DCD9] rounded bg-white text-[#261F1E] focus:outline-none focus:border-[#9E4B5A] disabled:opacity-60 cursor-pointer"
+                                >
+                                  {STATUS_OPTIONS.map((status) => (
+                                    <option key={status} value={status}>
+                                      {status.charAt(0).toUpperCase() + status.slice(1)}
+                                    </option>
+                                  ))}
+                                </select>
+                              ) : booking.status === 'pending' || booking.status === 'confirmed' ? (
+                                <button
+                                  type="button"
+                                  disabled={updatingId === booking.id}
+                                  onClick={() => handleStatusChange(booking.id, 'cancelled')}
+                                  className="px-2.5 py-1 text-xs font-medium text-[#9E4B5A] border border-[#E6C5CB] rounded hover:bg-[#FDF4F5] transition-colors cursor-pointer"
+                                >
+                                  Cancel
+                                </button>
+                              ) : (
+                                <span className="text-[#8C7A77]">—</span>
+                              )}
                             </td>
                           </tr>
                         ))}

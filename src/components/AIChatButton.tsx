@@ -53,7 +53,7 @@ function getReply(raw: string): { text: string; link?: { to: string; label: stri
 
   if (/(admin|portal|owner)/.test(q)) {
     return {
-      text: `The studio Admin Portal is protected by Supabase admin email & password login. Sign in on the Admin Portal page to view all customer bookings, update statuses, and moderate reviews.`,
+      text: `You can open the Admin Portal by entering your User ID (Email) and Password to check appointments or verify bookings at reception.`,
       link: { to: '/admin', label: 'Open Admin Portal' },
     };
   }

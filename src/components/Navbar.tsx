@@ -124,7 +124,7 @@ export function Navbar() {
                 onClick={() => setMobileOpen(false)}
                 className="py-2.5 text-sm font-medium text-[#655553] border-b border-[#F2E9E6]"
               >
-                Owner Portal
+                Admin Portal
               </NavLink>
               <div className="pt-3 flex flex-col gap-2">
                 <Link
