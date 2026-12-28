@@ -1,0 +1,187 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email_verified == true &&
+          request.auth.token.email in [
+            'mitpatel241120007@gmail.com',
+            'panchibridalstudio@gmail.com'
+          ]
+        )
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidBookingData(data) {
+      return data.keys().hasAll([
+        'userId',
+        'userEmail',
+        'fullName',
+        'phone',
+        'serviceId',
+        'serviceName',
+        'serviceCategory',
+        'servicePrice',
+        'bookingDate',
+        'timeSlot',
+        'notes',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'userEmail',
+        'fullName',
+        'phone',
+        'serviceId',
+        'serviceName',
+        'serviceCategory',
+        'servicePrice',
+        'bookingDate',
+        'timeSlot',
+        'notes',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.userId) &&
+      data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200 &&
+      data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+      data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 20 && data.phone.matches('^[0-9+\\-\\s()]{8,20}$') &&
+      isValidId(data.serviceId) && data.serviceId.size() <= 120 &&
+      data.serviceName is string && data.serviceName.size() >= 2 && data.serviceName.size() <= 200 &&
+      data.serviceCategory is string && data.serviceCategory.size() >= 2 && data.serviceCategory.size() <= 100 &&
+      (data.servicePrice is int || data.servicePrice is float) && data.servicePrice >= 0 && data.servicePrice <= 500000 &&
+      data.bookingDate is string && data.bookingDate.size() == 10 && data.bookingDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.timeSlot is string && data.timeSlot.size() >= 5 && data.timeSlot.size() <= 20 &&
+      data.notes is string && data.notes.size() <= 600 &&
+      data.status in ['pending', 'confirmed', 'completed', 'cancelled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidUserProfileData(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'updatedAt']) &&
+      data.keys().hasOnly(['uid', 'displayName', 'email', 'phone', 'updatedAt']) &&
+      isValidId(data.uid) &&
+      data.displayName is string && data.displayName.size() <= 120 &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+      (!('phone' in data) || (data.phone is string && data.phone.size() <= 20)) &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Bookings Collection ---
+    match /bookings/{bookingId} {
+      // Single document read: owner or admin only (PII isolation)
+      allow get: if isValidId(bookingId) && isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      // Query list: explicitly enforces ownership or admin role on resource.data
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+
+      // Create: authenticated user creating their own pending booking with server timestamps
+      allow create: if isValidId(bookingId) &&
+        isSignedIn() &&
+        isValidBookingData(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      // Update: validation blueprint wraps all updates; strict action branches + terminal state lock
+      allow update: if isValidId(bookingId) &&
+        isSignedIn() &&
+        isValidBookingData(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().userEmail == existing().userEmail &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          // Admin can update status and notes on any booking
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])) ||
+          // Customer can cancel their own pending/confirmed booking only (cannot reactivate completed/cancelled)
+          (
+            existing().userId == request.auth.uid &&
+            existing().status in ['pending', 'confirmed'] &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      // Delete: admin only
+      allow delete: if isValidId(bookingId) && isAdmin();
+    }
+
+    // --- Private User Profiles Collection ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfileData(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfileData(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'phone', 'updatedAt']);
+
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Read-Only Admins Marker Collection ---
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list, create, update, delete: if false;
+    }
+
+    // --- Connection Check Document ---
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

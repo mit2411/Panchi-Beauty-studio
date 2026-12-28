@@ -1,0 +1,6 @@
+{
+  "name": "Panchi Bridal Studio",
+  "description": "Bridal & Beauty Studio in Godhra — explore 100 beauty, bridal makeup, hair, facial, nail, and grooming services and book appointments online.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

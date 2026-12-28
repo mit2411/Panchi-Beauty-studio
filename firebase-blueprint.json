@@ -1,0 +1,167 @@
+{
+  "entities": {
+    "Booking": {
+      "title": "Booking",
+      "description": "A customer appointment booking at Panchi Bridal Studio.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who created the booking.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the customer.",
+          "maxLength": 200
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Customer full name for the appointment.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer 10-digit or international phone number.",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9+\\-\\s()]{8,20}$"
+        },
+        "serviceId": {
+          "type": "string",
+          "description": "Slug/ID referencing the selected studio service.",
+          "maxLength": 120,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serviceName": {
+          "type": "string",
+          "description": "Exact name of the booked service.",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "serviceCategory": {
+          "type": "string",
+          "description": "Category name of the booked service.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "servicePrice": {
+          "type": "number",
+          "description": "Starting service price in INR."
+        },
+        "bookingDate": {
+          "type": "string",
+          "description": "Preferred appointment date in YYYY-MM-DD format.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "timeSlot": {
+          "type": "string",
+          "description": "Selected 30-minute time slot between 10:00 AM and 8:00 PM.",
+          "minLength": 5,
+          "maxLength": 20
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional customer notes or bridal requests.",
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "description": "Workflow status of the booking.",
+          "enum": ["pending", "confirmed", "completed", "cancelled"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when booking was submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when booking was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "userEmail",
+        "fullName",
+        "phone",
+        "serviceId",
+        "serviceName",
+        "serviceCategory",
+        "servicePrice",
+        "bookingDate",
+        "timeSlot",
+        "notes",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile record for an authenticated studio customer.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Full display name.",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Account email address.",
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional saved phone number.",
+          "maxLength": 20
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": ["uid", "displayName", "email", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed allowlist record granting studio admin access.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "Booking" },
+      "description": "Studio appointment bookings. Users can create and read their own bookings; admins can read and update all bookings."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Private user profiles isolated to the owner and admins."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Read-only admin role markers used for RBAC verification."
+    }
+  }
+}

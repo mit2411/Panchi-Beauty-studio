@@ -1,0 +1,237 @@
+-- ============================================================================
+-- Panchi Bridal Studio — Supabase PostgreSQL Migration & Seed Script
+-- Includes:
+--   1. profiles table (optional RBAC helper for admin access)
+--   2. bookings table + strict Row Level Security (RLS) policies
+--   3. services table + all 100 exact seeded services (no duplicates)
+-- ============================================================================
+
+create extension if not exists "pgcrypto";
+
+-- 1. Profiles table (recommended way to manage admin role securely)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  email text not null unique,
+  full_name text,
+  role text not null default 'customer' check (role in ('customer', 'admin')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+create policy "users_read_own_profile"
+  on public.profiles
+  for select
+  using (auth.uid() = id);
+
+create policy "users_insert_own_profile"
+  on public.profiles
+  for insert
+  with check (auth.uid() = id and role = 'customer');
+
+-- 2. Bookings table
+create table if not exists public.bookings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  full_name text not null,
+  phone text not null,
+  service_name text not null,
+  service_price numeric not null check (service_price >= 0),
+  booking_date date not null,
+  time_slot text not null,
+  notes text default '',
+  status text not null default 'pending' check (status in ('pending', 'confirmed', 'completed', 'cancelled')),
+  created_at timestamptz not null default now()
+);
+
+alter table public.bookings enable row level security;
+
+-- Helper function: checks if authenticated user is admin via profiles role
+-- OR via JWT email matching app.admin_email setting.
+-- To configure app.admin_email in Postgres:
+--   alter database postgres set app.admin_email = 'panchibridalstudio@gmail.com';
+-- Or promote your admin user:
+--   update public.profiles set role = 'admin' where email = 'panchibridalstudio@gmail.com';
+create or replace function public.is_studio_admin()
+returns boolean
+language sql
+stable
+security definer
+as $$
+  select
+    exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'admin'
+    )
+    or lower(coalesce(auth.jwt() ->> 'email', '')) = lower(coalesce(current_setting('app.admin_email', true), ''));
+$$;
+
+-- Customer policies
+create policy "insert_own_booking"
+  on public.bookings
+  for insert
+  with check (auth.uid() = user_id and status = 'pending');
+
+create policy "select_own_booking"
+  on public.bookings
+  for select
+  using (auth.uid() = user_id or public.is_studio_admin());
+
+-- Admin policies (SELECT + UPDATE + DELETE all bookings)
+create policy "admin_update_bookings"
+  on public.bookings
+  for update
+  using (public.is_studio_admin())
+  with check (public.is_studio_admin());
+
+create policy "admin_delete_bookings"
+  on public.bookings
+  for delete
+  using (public.is_studio_admin());
+
+-- 3. Services table
+create table if not exists public.services (
+  id text primary key,
+  sort_order integer not null,
+  category text not null,
+  name text not null,
+  price numeric not null check (price >= 0),
+  description text not null
+);
+
+alter table public.services enable row level security;
+
+create policy "public_read_services"
+  on public.services
+  for select
+  using (true);
+
+create policy "admin_manage_services"
+  on public.services
+  for all
+  using (public.is_studio_admin())
+  with check (public.is_studio_admin());
+
+-- Seed all 100 exact services (idempotent upsert)
+insert into public.services (id, sort_order, category, name, price, description) values
+  -- Men's Grooming (1-12)
+  ('haircut-for-men', 1, 'Men''s Grooming', 'Haircut For Men', 300, 'Classic haircut with clean fade and styling tailored to your look.'),
+  ('head-massage', 2, 'Men''s Grooming', 'Head Massage', 290, 'Relaxing head massage with warm oil to reduce stress and boost hair health.'),
+  ('beard-trimming-styling', 3, 'Men''s Grooming', 'Beard Trimming & Styling', 220, 'Beard shaping and clean trimming for a sharp, well-groomed look.'),
+  ('beard-colour-only-application', 4, 'Men''s Grooming', 'Beard Colour (Only Application)', 200, 'Precise beard colouring application service using your own product.'),
+  ('beard-colour-with-product', 5, 'Men''s Grooming', 'Beard Colour (With Product)', 200, 'Even, natural-looking beard colour service with studio product included.'),
+  ('feet-nail-cut-file-men', 6, 'Men''s Grooming', 'Feet Nail Cut & File for Men', 100, 'Hygienic basic nail cutting and shaping for neat, comfortable feet.'),
+  ('nose-blackhead-removal-men', 7, 'Men''s Grooming', 'Nose Blackhead Removal for Men', 400, 'Deep pore cleansing to gently remove blackheads and buildup around the nose.'),
+  ('blackheads-removal-men', 8, 'Men''s Grooming', 'Blackheads Removal for Men', 400, 'Targeted blackhead extraction to leave skin visibly clearer and smoother.'),
+  ('o3-skin-brightening-facial-men', 9, 'Men''s Grooming', 'O3+ Skin Brightening Facial for Men', 2100, 'Professional O3+ brightening facial designed to reduce tan and even skin tone.'),
+  ('beardo-golden-glow-facial-men', 10, 'Men''s Grooming', 'Beardo Golden Glow Facial for Men', 1600, 'Energising golden glow facial formulated specially for men''s skin texture.'),
+  ('skin-brightening-facial-men', 11, 'Men''s Grooming', 'Skin Brightening Facial for Men', 1410, 'Instant freshness and skin brightening facial for tired, dull skin.'),
+  ('repechage-skin-brightening-facial-men', 12, 'Men''s Grooming', 'Repechage Skin Brightening Facial for Men', 2100, 'Restorative Repechage facial treatment for clear, healthy skin radiance.'),
+
+  -- Makeup (13-15)
+  ('luxe-glam-up-makeup-women', 13, 'Makeup', 'Luxe Glam-Up Make Up for Women', 3000, 'Full glam makeup with premium long-wear products for weddings and grand events.'),
+  ('hd-finish-makeup-women', 14, 'Makeup', 'HD Finish Make Up for Women', 2500, 'HD camera-ready makeup offering a luminous, flawless finish in every light.'),
+  ('party-makeup-women', 15, 'Makeup', 'Party Makeup For Women', 1600, 'Soft, graceful party makeup perfect for receptions, sangeet, and family functions.'),
+
+  -- Facials & Skin Care (Women) (16-44)
+  ('o3-wedding-glow-facial-women', 16, 'Facials & Skin Care (Women)', 'O3+ Wedding Glow Facial for Women', 2000, 'Bridal-grade O3+ glow facial to brighten and prep skin before wedding ceremonies.'),
+  ('aroma-magic-instant-glow-facial-women', 17, 'Facials & Skin Care (Women)', 'Aroma Magic Instant Glow Facial for Women', 870, 'Quick revitalising glow facial enriched with calming aromatherapy botanicals.'),
+  ('signature-brightening-facial-women', 18, 'Facials & Skin Care (Women)', 'Signature Brightening Facial for Women', 2500, 'Deep brightening facial crafted to revive dull, uneven complexion naturally.'),
+  ('korean-sea-algae-hydra-boost-facial-women', 19, 'Facials & Skin Care (Women)', 'Korean Sea-Algae Hydra-Boost Facial for Women', 2300, 'Mineral-rich seaweed hydrating facial for deeply nourished, soft, supple skin.'),
+  ('korean-glass-skin-facial-women', 20, 'Facials & Skin Care (Women)', 'Korean Glass Skin Facial for Women', 2100, 'K-beauty glass skin facial delivering intense moisture and a translucent dewy sheen.'),
+  ('korean-plant-peptide-brightening-facial-women', 21, 'Facials & Skin Care (Women)', 'Korean Plant-Peptide Brightening Facial for Women', 1850, 'Plant-peptide brightening ritual that improves skin clarity and balanced tone.'),
+  ('k-glow-age-rewind-facial-women', 22, 'Facials & Skin Care (Women)', 'K-Glow Age-Rewind Facial for Women', 1900, 'Rejuvenating anti-ageing K-beauty facial for firmer, youthful-looking skin.'),
+  ('ceramides-hydration-derma-facial-women', 23, 'Facials & Skin Care (Women)', 'Ceramides Hydration Derma Facial for Women', 1990, 'Barrier-repairing ceramide derma facial for deep, lasting skin hydration.'),
+  ('salicylic-acne-clarifying-derma-facial-women', 24, 'Facials & Skin Care (Women)', 'Salicylic Acne Clarifying Derma Facial For Women', 2070, 'Targeted salicylic acid facial to calm breakouts and clarify congested pores.'),
+  ('o3-power-brightening-facial-women', 25, 'Facials & Skin Care (Women)', 'O3+ Power Brightening Facial for Women', 2060, 'Intensive O3+ brightening treatment to lift dullness and restore radiance.'),
+  ('sara-lightening-glow-facial-women', 26, 'Facials & Skin Care (Women)', 'Sara Lightening Glow Facial for Women', 980, 'Gentle everyday glow facial that brightens tired skin at an accessible price.'),
+  ('o3-shine-glow-facial-women', 27, 'Facials & Skin Care (Women)', 'O3+ Shine & Glow Facial for Women', 1750, 'Shine-enhancing O3+ facial giving skin a fresh, festive luminosity.'),
+  ('remy-laure-eternal-radiance-treatment-women', 28, 'Facials & Skin Care (Women)', 'Remy Laure Eternal Radiance Treatment for Women', 5000, 'Luxury French-inspired radiance treatment for deep skin renewal and bridal glow.'),
+  ('o3-kumkumadi-ayurvedic-facial-women', 29, 'Facials & Skin Care (Women)', 'O3+ Kumkumadi Ayurvedic Facial for Women', 1750, 'Traditional kumkumadi saffron facial blended for natural Ayurvedic nikhaar.'),
+  ('hydraboost-facial-women', 30, 'Facials & Skin Care (Women)', 'Hydraboost Facial for Women', 2840, 'Deep moisture infusion facial that plumps dry skin for a silky finish.'),
+  ('korean-glass-hydration-facial-women', 31, 'Facials & Skin Care (Women)', 'Korean Glass Hydration Facial for Women', 1680, 'Hydrating K-beauty facial focused on restoring bounce and soft dewiness.'),
+  ('korean-glow-facial-women', 32, 'Facials & Skin Care (Women)', 'Korean Glow Facial for Women', 1330, 'Radiance-enhancing Korean facial for visibly brighter, smoother skin.'),
+  ('kumkumadi-ubtan-hydration-facial-women', 33, 'Facials & Skin Care (Women)', 'Kumkumadi Ubtan Hydration Facial for Women', 1220, 'Traditional ubtan and kumkumadi hydration facial ideal for festive prep.'),
+  ('casmara-brightening-facial-women', 34, 'Facials & Skin Care (Women)', 'Casmara Brightening Facial for Women', 3970, 'Premium Casmara brightening ritual with peel-off mask for luminous skin tone.'),
+  ('o3-radiance-luxury-facial-women', 35, 'Facials & Skin Care (Women)', 'O3+ Radiance Luxury Facial for Women', 1660, 'Soothing luxury O3+ facial delivering balanced tone and lasting radiance.'),
+  ('casmara-hydration-facial-women', 36, 'Facials & Skin Care (Women)', 'Casmara Hydration Facial for Women', 3040, 'Premium hydrating Casmara facial to deeply replenish moisture and softness.'),
+  ('soundarya-24k-gold-age-defying-facial-women', 37, 'Facials & Skin Care (Women)', 'Soundarya 24K Gold Age-Defying Facial for Women', 6000, 'Indulgent 24K gold luxury facial crafted for bridal firmness and golden glow.'),
+  ('instant-glow-facials-women', 38, 'Facials & Skin Care (Women)', 'Instant Glow Facials For Women', 620, 'Quick instant glow facial for refreshed, photo-ready skin before outings.'),
+  ('casmara-anti-ageing-facial-women', 39, 'Facials & Skin Care (Women)', 'Casmara Anti Ageing Facial for Women', 3940, 'Premium anti-ageing Casmara treatment to smooth fine lines and firm skin.'),
+  ('firming-wine-glow-facial-women', 40, 'Facials & Skin Care (Women)', 'Firming Wine Glow Facial for Women', 1140, 'Antioxidant-rich wine facial for firmer texture and a healthy rosy glow.'),
+  ('varuna-neem-balancing-facial-massage-women', 41, 'Facials & Skin Care (Women)', 'Varuna Neem Balancing Facial & Massage for Women', 5000, 'Purifying neem balancing facial paired with a restorative facial massage.'),
+  ('sundari-desi-gulab-hydrating-facial-women', 42, 'Facials & Skin Care (Women)', 'Sundari Desi Gulab Hydrating Facial for Women', 5500, 'Rose-infused hydrating facial with desi gulab extracts for velvet-soft skin.'),
+  ('hydration-facial-clean-up-women', 43, 'Facials & Skin Care (Women)', 'Hydration Facial & Clean Up for Women', 350, 'Gentle everyday hydration clean-up to remove impurities and refresh pores.'),
+  ('multi-peptide-anti-ageing-facial-women', 44, 'Facials & Skin Care (Women)', 'Multi-Peptide Anti Ageing Facial for Women', 3260, 'Advanced peptide anti-ageing facial designed to nourish and restore elasticity.'),
+
+  -- Nails (Women) (45-55)
+  ('gel-nail-polish-removal-women', 45, 'Nails (Women)', 'Gel Nail Polish Removal for Women', 250, 'Safe, gentle gel polish removal that protects your natural nail plate.'),
+  ('gel-nail-extension-overlays-removal-women', 46, 'Nails (Women)', 'Gel Nail Extension/Overlays Removal for Women', 500, 'Careful studio removal of gel extensions and overlays with nail conditioning.'),
+  ('feet-nail-extension-women', 47, 'Nails (Women)', 'Feet Nail Extension for Women', 1400, 'Durable, natural-looking toe nail extensions shaped to your preference.'),
+  ('feet-nail-overlay-women', 48, 'Nails (Women)', 'Feet Nail Overlay for Women', 1400, 'Strengthening gel overlay on toes for a smooth, polished bridal finish.'),
+  ('nail-extension-refilling-women', 49, 'Nails (Women)', 'Nail Extension Refilling for Women', 1000, 'Maintenance refill to refresh existing nail extensions cleanly and seamlessly.'),
+  ('nail-extension-repair-per-tip-women', 50, 'Nails (Women)', 'Nail Extension Repair (Per Tip) for Women', 100, 'Quick single-tip extension repair to restore balance and strength.'),
+  ('feet-nail-gel-polish-women', 51, 'Nails (Women)', 'Feet Nail Gel Polish for Women', 600, 'High-shine, chip-resistant gel polish application on toes.'),
+  ('both-hands-nail-gel-polish-women', 52, 'Nails (Women)', 'Both Hands Nail Gel Polish for Women', 600, 'Long-lasting glossy gel polish on both hands in your chosen shade.'),
+  ('press-on-nail-application-women', 53, 'Nails (Women)', 'Press On Nail Application for Women', 350, 'Neat press-on nail fitting and shaping for effortless event-ready hands.'),
+  ('both-hands-nail-extension-women', 54, 'Nails (Women)', 'Both Hands Nail Extension for Women', 1400, 'Full-hand custom nail extensions sculpted for elegant bridal hands.'),
+  ('both-hands-nail-overlays-women', 55, 'Nails (Women)', 'Both Hands Nail Overlays for Women', 1400, 'Full-hand protective overlays to keep natural nails strong and glossy.'),
+
+  -- Manicure & Pedicure (56-68)
+  ('crystal-rose-pedicure-women', 56, 'Manicure & Pedicure', 'Crystal Rose Pedicure for Women', 700, 'Soothing rose-infused pedicure with gentle exfoliation and relaxing soak.'),
+  ('candle-spa-manicure-women', 57, 'Manicure & Pedicure', 'Candle Spa Manicure for Women', 890, 'Warm nourishing candle spa manicure that leaves hands silky and moisturised.'),
+  ('candle-spa-pedicure-women', 58, 'Manicure & Pedicure', 'Candle Spa Pedicure for Women', 1130, 'Indulgent warm candle massage pedicure for soft, deeply pampered feet.'),
+  ('feet-nail-cut-file-polish-women', 59, 'Manicure & Pedicure', 'Feet Nail Cut, File & Polish for Women', 270, 'Basic toe nail trim, smooth filing, and neat polish finish.'),
+  ('hands-nail-cut-file-polish-women', 60, 'Manicure & Pedicure', 'Hands Nail Cut, File & Polish for Women', 220, 'Basic hand nail shaping, filing, and fresh polish application.'),
+  ('deluxe-pedicure-women', 61, 'Manicure & Pedicure', 'Deluxe Pedicure for Women', 500, 'Deluxe pedicure featuring soothing scrub, heel care, and relaxing massage.'),
+  ('deluxe-manicure-women', 62, 'Manicure & Pedicure', 'Deluxe Manicure for Women', 400, 'Deluxe manicure with cuticle grooming, exfoliation, and hand massage.'),
+  ('ice-cream-delight-manicure-women', 63, 'Manicure & Pedicure', 'Ice Cream Delight Manicure for Women', 1300, 'Pampering ice-cream themed spa manicure for soft, fragrant hands.'),
+  ('ice-cream-delight-pedicure-women', 64, 'Manicure & Pedicure', 'Ice Cream Delight Pedicure for Women', 1600, 'Luxurious ice-cream themed spa pedicure for smooth, rejuvenated feet.'),
+  ('rejuvenating-crystal-spa-pedicure-women', 65, 'Manicure & Pedicure', 'Rejuvenating Crystal Spa Pedicure for Women', 1280, 'Deeply calming crystal spa pedicure to relieve tired feet and soften skin.'),
+  ('soakless-pineapple-pedicure-women', 66, 'Manicure & Pedicure', 'Soakless Pineapple Pedicure for Women', 910, 'Hygienic soakless pineapple pedicure designed for bright, fresh skin.'),
+  ('soakless-pineapple-manicure-women', 67, 'Manicure & Pedicure', 'Soakless Pineapple Manicure for Women', 650, 'Waterless pineapple enzymatic manicure for gentle brightening and care.'),
+  ('british-rose-manicure-women', 68, 'Manicure & Pedicure', 'British Rose Manicure for Women', 580, 'Delicately scented British rose manicure leaving hands supple and glowing.'),
+
+  -- Hair Services (69-95)
+  ('basic-blow-dry-hair-styling-women', 69, 'Hair Services', 'Basic Blow Dry Hair Styling for Women', 450, 'Polished blow dry and light styling for effortless volume and bounce.'),
+  ('blow-dry-for-women', 70, 'Hair Services', 'Blow Dry For Women', 400, 'Simple, clean salon blow dry for smooth, neat everyday hair.'),
+  ('in-out-curl-hair-blow-dry-women', 71, 'Hair Services', 'In/Out Curl Hair Blow-Dry for Women', 400, 'Soft inward or outward curled blow-dry styling for graceful movement.'),
+  ('straight-smooth-blow-dry-women', 72, 'Hair Services', 'Straight & Smooth Blow-Dry For Women', 400, 'Sleek straight blow dry designed to tame frizz and add natural shine.'),
+  ('hair-cutting-for-women', 73, 'Hair Services', 'Hair Cutting for Women', 650, 'Custom women''s haircut with precision shaping and finished styling.'),
+  ('hair-cut-for-girls', 74, 'Hair Services', 'Hair Cut For Girls', 650, 'Comfortable, stylish haircut tailored gently for young girls.'),
+  ('hair-cut-for-mom-daughter', 75, 'Hair Services', 'Hair Cut for Mom & Daughter', 1220, 'Special combo haircut session designed for mom and daughter together.'),
+  ('root-touch-up-for-women', 76, 'Hair Services', 'Root Touch-Up For Women', 250, 'Neat root touch-up application for seamless colour maintenance.'),
+  ('hair-colour-application-only-women', 77, 'Hair Services', 'Hair Colour (Application Only) For Women', 400, 'Professional hair colour application service (product not included).'),
+  ('hair-colour-mehndi-application-women', 78, 'Hair Services', 'Hair Colour/Mehndi Application for Women', 270, 'Even section-by-section mehndi or hair colour application service.'),
+  ('henna-mehndi-application-women', 79, 'Hair Services', 'Henna/Mehndi Application for Women', 200, 'Pure traditional henna/mehndi application for natural conditioning and tint.'),
+  ('loreal-root-touch-up-women', 80, 'Hair Services', 'L''Oreal Root Touch Up for Women', 1000, 'Reliable L''Oreal root touch-up for rich, uniform grey coverage.'),
+  ('loreal-inoa-global-hair-colour-women', 81, 'Hair Services', 'L''Oreal Inoa Global Hair Colour for Women', 2700, 'Ammonia-free L''Oreal Inoa global colour for glossy, gentle results.'),
+  ('loreal-inoa-hair-colour-women', 82, 'Hair Services', 'L''Oreal Inoa Hair Colour For Women', 3000, 'Premium L''Oreal Inoa hair colour for luminous, long-lasting shade depth.'),
+  ('loreal-inoa-hair-root-touch-up-women', 83, 'Hair Services', 'L''Oreal Inoa Hair Root Touch Up for Women', 1420, 'Gentle ammonia-free L''Oreal Inoa root touch-up with natural shine.'),
+  ('loreal-majirel-hair-root-touch-up-women', 84, 'Hair Services', 'L''Oreal Majirel Hair Root Touch Up for Women', 1170, 'Rich L''Oreal Majirel root touch-up delivering reliable salon coverage.'),
+  ('loreal-majirel-hair-colour-women', 85, 'Hair Services', 'L''Oreal Majirel Hair Colour for Women', 2600, 'Vibrant L''Oreal Majirel full colour with caring conditioning finish.'),
+  ('loreal-majirel-global-colour-women', 86, 'Hair Services', 'L''Oreal Majirel Global Colour for Women', 2400, 'Uniform L''Oreal Majirel global shade tailored to complement your skin tone.'),
+  ('loreal-global-hair-colour-women', 87, 'Hair Services', 'L''Oreal Global Hair Colour for Women', 2400, 'Full-head L''Oreal global hair colour for smooth, luminous depth.'),
+  ('loreal-global-fashion-hair-colour-women', 88, 'Hair Services', 'L''Oreal Global Fashion Hair Colour for Women', 2600, 'Modern fashion shade transformation with L''Oreal professional formulas.'),
+  ('loreal-hair-highlights-women', 89, 'Hair Services', 'L''Oreal Hair Highlights for Women', 3500, 'Dimensional L''Oreal highlights crafted to frame the face softly.'),
+  ('loreal-balayage-ombre-hair-colour-women', 90, 'Hair Services', 'L''Oreal Balayage/Ombre Hair Colour for Women', 3900, 'Hand-painted L''Oreal balayage or ombre for seamless, sun-kissed colour.'),
+  ('hair-straightening-for-women', 91, 'Hair Services', 'Hair Straightening For Women', 550, 'Smooth salon hair straightening for sleek, frizz-free occasion styling.'),
+  ('hair-keratin-for-women', 92, 'Hair Services', 'Hair Keratin For Women', 4000, 'Intensive keratin smoothing treatment for silky, manageable, glossy hair.'),
+  ('body-shop-scalp-detox-hair-ritual-women', 93, 'Hair Services', 'The Body Shop Scalp Detox & Hair Ritual for Women', 1000, 'Refreshing scalp detox ritual using nourishing The Body Shop hair care.'),
+  ('body-shop-scalp-detox-hair-care-women', 94, 'Hair Services', 'The Body Shop Scalp Detox & Hair Care for Women', 1000, 'Deep cleansing scalp care session to restore balance and hair lightness.'),
+  ('bhringraj-holistic-crown-hair-ritual-women', 95, 'Hair Services', 'Bhringraj Holistic Crown Hair Ritual for Women', 1250, 'Traditional bhringraj herbal ritual to strengthen roots and promote shine.'),
+
+  -- Bleach / D-Tan / Body (96-98)
+  ('face-neck-bleach-women', 96, 'Bleach / D-Tan / Body', 'Face & Neck Bleach for Women', 350, 'Gentle face and neck bleach to brighten complexion and even facial tone.'),
+  ('d-tan-body-polish-women', 97, 'Bleach / D-Tan / Body', 'D-Tan Body Polish for Women', 1900, 'Full-body D-Tan polishing treatment to remove sun tan and soften skin.'),
+  ('stretch-therapy', 98, 'Bleach / D-Tan / Body', 'Stretch Therapy', 380, 'Soothing guided stretch therapy session to ease tension and relax muscles.'),
+
+  -- Waxing (99-100)
+  ('bikini-line-waxing', 99, 'Waxing', 'Bikini Line Waxing', 320, 'Hygienic, discreet bikini line waxing performed with gentle skin care.'),
+  ('brazilian-stripless-bikini-waxing', 100, 'Waxing', 'Brazilian Stripless Bikini Waxing', 1660, 'Comfort-focused stripless Brazilian wax designed for smooth, delicate skin.')
+on conflict (id) do update set
+  sort_order = excluded.sort_order,
+  category = excluded.category,
+  name = excluded.name,
+  price = excluded.price,
+  description = excluded.description;
