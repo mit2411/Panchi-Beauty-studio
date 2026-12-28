@@ -1,15 +1,12 @@
 -- ============================================================================
 -- Panchi Beauty Studio — Supabase PostgreSQL Migration & Seed Script
--- Includes:
---   1. profiles table (RBAC helper for admin access)
---   2. bookings table + strict Row Level Security (RLS) policies
---   3. reviews table (public live reviews with Supabase Realtime enabled)
---   4. services table + all 100 exact seeded services (no duplicates)
+-- Safe order: runs extensions, tables (profiles first, then bookings, reviews, services),
+-- RLS policies, admin check function, and upserts all 100 studio services.
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
 
--- 1. Profiles table (recommended way to manage admin role securely)
+-- 1. Profiles table (must exist before foreign keys or admin checks)
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null unique,
@@ -20,17 +17,34 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
+drop policy if exists "users_read_own_profile" on public.profiles;
 create policy "users_read_own_profile"
   on public.profiles
   for select
   using (auth.uid() = id);
 
+drop policy if exists "users_insert_own_profile" on public.profiles;
 create policy "users_insert_own_profile"
   on public.profiles
   for insert
   with check (auth.uid() = id and role = 'customer');
 
--- 2. Bookings table
+-- 2. Helper function: checks if authenticated user is admin
+create or replace function public.is_studio_admin()
+returns boolean
+language sql
+stable
+security definer
+as $$
+  select
+    exists (
+      select 1 from public.profiles
+      where id = auth.uid() and role = 'admin'
+    )
+    or lower(coalesce(auth.jwt() ->> 'email', '')) = lower(coalesce(current_setting('app.admin_email', true), ''));
+$$;
+
+-- 3. Bookings table
 create table if not exists public.bookings (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
@@ -47,57 +61,39 @@ create table if not exists public.bookings (
 
 alter table public.bookings enable row level security;
 
--- Helper function: checks if authenticated user is admin via profiles role
--- OR via JWT email matching app.admin_email setting.
--- To configure app.admin_email in Postgres:
---   alter database postgres set app.admin_email = 'panchibridalstudio@gmail.com';
--- Or promote your admin user:
---   update public.profiles set role = 'admin' where email = 'panchibridalstudio@gmail.com';
-create or replace function public.is_studio_admin()
-returns boolean
-language sql
-stable
-security definer
-as $$
-  select
-    exists (
-      select 1 from public.profiles
-      where id = auth.uid() and role = 'admin'
-    )
-    or lower(coalesce(auth.jwt() ->> 'email', '')) = lower(coalesce(current_setting('app.admin_email', true), ''));
-$$;
-
--- Customer policies
+drop policy if exists "insert_own_booking" on public.bookings;
 create policy "insert_own_booking"
   on public.bookings
   for insert
   with check (auth.uid() = user_id and status = 'pending');
 
+drop policy if exists "select_own_booking" on public.bookings;
 create policy "select_own_booking"
   on public.bookings
   for select
   using (auth.uid() = user_id or public.is_studio_admin());
 
--- Customer can cancel their own pending or confirmed booking
+drop policy if exists "customer_cancel_own_booking" on public.bookings;
 create policy "customer_cancel_own_booking"
   on public.bookings
   for update
   using (auth.uid() = user_id and status in ('pending', 'confirmed'))
   with check (auth.uid() = user_id and status = 'cancelled');
 
--- Admin policies (SELECT + UPDATE + DELETE all bookings)
+drop policy if exists "admin_update_bookings" on public.bookings;
 create policy "admin_update_bookings"
   on public.bookings
   for update
   using (public.is_studio_admin())
   with check (public.is_studio_admin());
 
+drop policy if exists "admin_delete_bookings" on public.bookings;
 create policy "admin_delete_bookings"
   on public.bookings
   for delete
   using (public.is_studio_admin());
 
--- 2b. Public live Reviews table (anyone can read & post; admin can delete)
+-- 4. Reviews table (public live reviews with Realtime)
 create table if not exists public.reviews (
   id uuid primary key default gen_random_uuid(),
   reviewer_name text not null check (char_length(trim(reviewer_name)) between 2 and 80),
@@ -109,11 +105,13 @@ create table if not exists public.reviews (
 
 alter table public.reviews enable row level security;
 
+drop policy if exists "public_read_reviews" on public.reviews;
 create policy "public_read_reviews"
   on public.reviews
   for select
   using (true);
 
+drop policy if exists "public_insert_reviews" on public.reviews;
 create policy "public_insert_reviews"
   on public.reviews
   for insert
@@ -123,12 +121,12 @@ create policy "public_insert_reviews"
     and char_length(trim(comment)) between 6 and 800
   );
 
+drop policy if exists "admin_delete_reviews" on public.reviews;
 create policy "admin_delete_reviews"
   on public.reviews
   for delete
   using (public.is_studio_admin());
 
--- Enable live real-time broadcasting for reviews
 do $$
 begin
   alter publication supabase_realtime add table public.reviews;
@@ -136,7 +134,7 @@ exception when duplicate_object then
   null;
 end $$;
 
--- 3. Services table
+-- 5. Services table
 create table if not exists public.services (
   id text primary key,
   sort_order integer not null,
@@ -148,20 +146,21 @@ create table if not exists public.services (
 
 alter table public.services enable row level security;
 
+drop policy if exists "public_read_services" on public.services;
 create policy "public_read_services"
   on public.services
   for select
   using (true);
 
+drop policy if exists "admin_manage_services" on public.services;
 create policy "admin_manage_services"
   on public.services
   for all
   using (public.is_studio_admin())
   with check (public.is_studio_admin());
 
--- Seed all 100 exact services (idempotent upsert)
+-- Seed all 100 services
 insert into public.services (id, sort_order, category, name, price, description) values
-  -- Men's Grooming (1-12)
   ('haircut-for-men', 1, 'Men''s Grooming', 'Haircut For Men', 300, 'Classic haircut with clean fade and styling tailored to your look.'),
   ('head-massage', 2, 'Men''s Grooming', 'Head Massage', 290, 'Relaxing head massage with warm oil to reduce stress and boost hair health.'),
   ('beard-trimming-styling', 3, 'Men''s Grooming', 'Beard Trimming & Styling', 220, 'Beard shaping and clean trimming for a sharp, well-groomed look.'),
@@ -174,13 +173,9 @@ insert into public.services (id, sort_order, category, name, price, description)
   ('beardo-golden-glow-facial-men', 10, 'Men''s Grooming', 'Beardo Golden Glow Facial for Men', 1600, 'Energising golden glow facial formulated specially for men''s skin texture.'),
   ('skin-brightening-facial-men', 11, 'Men''s Grooming', 'Skin Brightening Facial for Men', 1410, 'Instant freshness and skin brightening facial for tired, dull skin.'),
   ('repechage-skin-brightening-facial-men', 12, 'Men''s Grooming', 'Repechage Skin Brightening Facial for Men', 2100, 'Restorative Repechage facial treatment for clear, healthy skin radiance.'),
-
-  -- Makeup (13-15)
   ('luxe-glam-up-makeup-women', 13, 'Makeup', 'Luxe Glam-Up Make Up for Women', 3000, 'Full glam makeup with premium long-wear products for weddings and grand events.'),
   ('hd-finish-makeup-women', 14, 'Makeup', 'HD Finish Make Up for Women', 2500, 'HD camera-ready makeup offering a luminous, flawless finish in every light.'),
   ('party-makeup-women', 15, 'Makeup', 'Party Makeup For Women', 1600, 'Soft, graceful party makeup perfect for receptions, sangeet, and family functions.'),
-
-  -- Facials & Skin Care (Women) (16-44)
   ('o3-wedding-glow-facial-women', 16, 'Facials & Skin Care (Women)', 'O3+ Wedding Glow Facial for Women', 2000, 'Bridal-grade O3+ glow facial to brighten and prep skin before wedding ceremonies.'),
   ('aroma-magic-instant-glow-facial-women', 17, 'Facials & Skin Care (Women)', 'Aroma Magic Instant Glow Facial for Women', 870, 'Quick revitalising glow facial enriched with calming aromatherapy botanicals.'),
   ('signature-brightening-facial-women', 18, 'Facials & Skin Care (Women)', 'Signature Brightening Facial for Women', 2500, 'Deep brightening facial crafted to revive dull, uneven complexion naturally.'),
@@ -210,8 +205,6 @@ insert into public.services (id, sort_order, category, name, price, description)
   ('sundari-desi-gulab-hydrating-facial-women', 42, 'Facials & Skin Care (Women)', 'Sundari Desi Gulab Hydrating Facial for Women', 5500, 'Rose-infused hydrating facial with desi gulab extracts for velvet-soft skin.'),
   ('hydration-facial-clean-up-women', 43, 'Facials & Skin Care (Women)', 'Hydration Facial & Clean Up for Women', 350, 'Gentle everyday hydration clean-up to remove impurities and refresh pores.'),
   ('multi-peptide-anti-ageing-facial-women', 44, 'Facials & Skin Care (Women)', 'Multi-Peptide Anti Ageing Facial for Women', 3260, 'Advanced peptide anti-ageing facial designed to nourish and restore elasticity.'),
-
-  -- Nails (Women) (45-55)
   ('gel-nail-polish-removal-women', 45, 'Nails (Women)', 'Gel Nail Polish Removal for Women', 250, 'Safe, gentle gel polish removal that protects your natural nail plate.'),
   ('gel-nail-extension-overlays-removal-women', 46, 'Nails (Women)', 'Gel Nail Extension/Overlays Removal for Women', 500, 'Careful studio removal of gel extensions and overlays with nail conditioning.'),
   ('feet-nail-extension-women', 47, 'Nails (Women)', 'Feet Nail Extension for Women', 1400, 'Durable, natural-looking toe nail extensions shaped to your preference.'),
@@ -223,8 +216,6 @@ insert into public.services (id, sort_order, category, name, price, description)
   ('press-on-nail-application-women', 53, 'Nails (Women)', 'Press On Nail Application for Women', 350, 'Neat press-on nail fitting and shaping for effortless event-ready hands.'),
   ('both-hands-nail-extension-women', 54, 'Nails (Women)', 'Both Hands Nail Extension for Women', 1400, 'Full-hand custom nail extensions sculpted for elegant bridal hands.'),
   ('both-hands-nail-overlays-women', 55, 'Nails (Women)', 'Both Hands Nail Overlays for Women', 1400, 'Full-hand protective overlays to keep natural nails strong and glossy.'),
-
-  -- Manicure & Pedicure (56-68)
   ('crystal-rose-pedicure-women', 56, 'Manicure & Pedicure', 'Crystal Rose Pedicure for Women', 700, 'Soothing rose-infused pedicure with gentle exfoliation and relaxing soak.'),
   ('candle-spa-manicure-women', 57, 'Manicure & Pedicure', 'Candle Spa Manicure for Women', 890, 'Warm nourishing candle spa manicure that leaves hands silky and moisturised.'),
   ('candle-spa-pedicure-women', 58, 'Manicure & Pedicure', 'Candle Spa Pedicure for Women', 1130, 'Indulgent warm candle massage pedicure for soft, deeply pampered feet.'),
@@ -238,8 +229,6 @@ insert into public.services (id, sort_order, category, name, price, description)
   ('soakless-pineapple-pedicure-women', 66, 'Manicure & Pedicure', 'Soakless Pineapple Pedicure for Women', 910, 'Hygienic soakless pineapple pedicure designed for bright, fresh skin.'),
   ('soakless-pineapple-manicure-women', 67, 'Manicure & Pedicure', 'Soakless Pineapple Manicure for Women', 650, 'Waterless pineapple enzymatic manicure for gentle brightening and care.'),
   ('british-rose-manicure-women', 68, 'Manicure & Pedicure', 'British Rose Manicure for Women', 580, 'Delicately scented British rose manicure leaving hands supple and glowing.'),
-
-  -- Hair Services (69-95)
   ('basic-blow-dry-hair-styling-women', 69, 'Hair Services', 'Basic Blow Dry Hair Styling for Women', 450, 'Polished blow dry and light styling for effortless volume and bounce.'),
   ('blow-dry-for-women', 70, 'Hair Services', 'Blow Dry For Women', 400, 'Simple, clean salon blow dry for smooth, neat everyday hair.'),
   ('in-out-curl-hair-blow-dry-women', 71, 'Hair Services', 'In/Out Curl Hair Blow-Dry for Women', 400, 'Soft inward or outward curled blow-dry styling for graceful movement.'),
@@ -267,13 +256,9 @@ insert into public.services (id, sort_order, category, name, price, description)
   ('body-shop-scalp-detox-hair-ritual-women', 93, 'Hair Services', 'The Body Shop Scalp Detox & Hair Ritual for Women', 1000, 'Refreshing scalp detox ritual using nourishing The Body Shop hair care.'),
   ('body-shop-scalp-detox-hair-care-women', 94, 'Hair Services', 'The Body Shop Scalp Detox & Hair Care for Women', 1000, 'Deep cleansing scalp care session to restore balance and hair lightness.'),
   ('bhringraj-holistic-crown-hair-ritual-women', 95, 'Hair Services', 'Bhringraj Holistic Crown Hair Ritual for Women', 1250, 'Traditional bhringraj herbal ritual to strengthen roots and promote shine.'),
-
-  -- Bleach / D-Tan / Body (96-98)
   ('face-neck-bleach-women', 96, 'Bleach / D-Tan / Body', 'Face & Neck Bleach for Women', 350, 'Gentle face and neck bleach to brighten complexion and even facial tone.'),
   ('d-tan-body-polish-women', 97, 'Bleach / D-Tan / Body', 'D-Tan Body Polish for Women', 1900, 'Full-body D-Tan polishing treatment to remove sun tan and soften skin.'),
   ('stretch-therapy', 98, 'Bleach / D-Tan / Body', 'Stretch Therapy', 380, 'Soothing guided stretch therapy session to ease tension and relax muscles.'),
-
-  -- Waxing (99-100)
   ('bikini-line-waxing', 99, 'Waxing', 'Bikini Line Waxing', 320, 'Hygienic, discreet bikini line waxing performed with gentle skin care.'),
   ('brazilian-stripless-bikini-waxing', 100, 'Waxing', 'Brazilian Stripless Bikini Waxing', 1660, 'Comfort-focused stripless Brazilian wax designed for smooth, delicate skin.')
 on conflict (id) do update set

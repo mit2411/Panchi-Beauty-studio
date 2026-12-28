@@ -33,10 +33,10 @@ const GALLERY_PREVIEW = [
     category: 'Hairstyles',
   },
   {
-    src: STUDIO.images.haldiBride,
-    alt: 'Haldi and mehendi bride styled in yellow lehenga with floral jewelry',
-    title: 'Haldi & Mehendi Look',
-    category: 'Haldi',
+    src: STUDIO.images.greenPatola,
+    alt: 'Gujarati Patola and green silk bridal saree look with gold jewelry',
+    title: 'Gujarati Patola Draping',
+    category: 'Bridal',
   },
   {
     src: STUDIO.images.artistWork,

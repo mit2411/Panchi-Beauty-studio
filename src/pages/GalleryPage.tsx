@@ -134,7 +134,6 @@ const FILTERS: GalleryFilter[] = [
   'All',
   'Bridal Makeup',
   'Hairstyles',
-  'Haldi & Festive',
   'Studio & Team',
 ];
 

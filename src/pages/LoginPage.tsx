@@ -1,9 +1,9 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { STUDIO } from '../lib/constants';
-import { StudioImage } from '../components/StudioImage';
 
 type AuthTab = 'login' | 'signup';
 
@@ -68,48 +68,37 @@ export function LoginPage() {
   };
 
   return (
-    <div className="bg-[#FDFBF8] min-h-[82vh] flex items-center justify-center px-5 sm:px-8 py-14">
-      <div className="max-w-4xl w-full grid grid-cols-1 md:grid-cols-12 rounded-xl overflow-hidden border border-[#E8DCD9] bg-white shadow-sm">
-        {/* Visual column */}
-        <div className="hidden md:block md:col-span-5 relative bg-[#FBF4F3]">
-          <StudioImage
-            src={STUDIO.images.bridalEmerald}
-            alt="Panchi Beauty Studio bridal portrait"
-            className="w-full h-full object-cover object-top"
-            fallbackLabel={STUDIO.name}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#261F1E]/85 via-[#261F1E]/25 to-transparent flex flex-col justify-end p-7 text-white">
-            <p className="text-[11px] uppercase tracking-[0.14em] text-[#E6CE9E] mb-1">
-              {STUDIO.tagline}
-            </p>
-            <h2 className="font-serif text-2xl font-semibold leading-snug">
-              Sign in with Supabase to manage bookings.
-            </h2>
-            <p className="text-xs text-white/80 mt-2 leading-relaxed">
-              Use the email &amp; password created in your studio account to view all your
-              appointment details.
-            </p>
-          </div>
-        </div>
+    <div className="bg-[#FDFBF8] min-h-[88vh] flex flex-col justify-between">
+      {/* Top bar with Home button */}
+      <div className="w-full max-w-7xl mx-auto px-5 sm:px-8 py-5 flex items-center justify-between">
+        <Link
+          to="/"
+          className="inline-flex items-center gap-2 text-xs font-medium text-[#655553] hover:text-[#261F1E] bg-white border border-[#E8DCD9] px-3.5 py-2 rounded-md shadow-2xs transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Home</span>
+        </Link>
+        <span className="font-serif text-lg font-semibold text-[#261F1E]">
+          {STUDIO.name}
+        </span>
+      </div>
 
-        {/* Form column */}
-        <div className="md:col-span-7 p-7 sm:p-10">
-          <div className="mb-6">
+      <div className="flex-1 flex items-center justify-center px-5 sm:px-8 py-6">
+        <div className="max-w-md w-full bg-white border border-[#E8DCD9] rounded-xl p-8 shadow-sm space-y-6">
+          <div className="text-center">
             <h1 className="font-serif text-3xl font-semibold text-[#261F1E] mb-1.5">
               {tab === 'login' ? 'Sign In' : 'Create Account'}
             </h1>
-            <p className="text-sm text-[#655553]">
+            <p className="text-xs text-[#655553] leading-relaxed">
               Sign in with your Supabase email and password to book appointments and check
               your bookings.
             </p>
           </div>
 
           {!supabaseReady && (
-            <div className="mb-5 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed">
+            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed">
               Supabase is not connected yet. Set <code className="font-mono">VITE_SUPABASE_URL</code>{' '}
-              and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in your environment
-              and run <code className="font-mono">/supabase/migration.sql</code> in Supabase SQL
-              Editor.
+              and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in your environment.
             </div>
           )}
 
@@ -117,7 +106,7 @@ export function LoginPage() {
           <div
             role="tablist"
             aria-label="Authentication mode"
-            className="grid grid-cols-2 gap-1 p-1 bg-[#FBF4F3] rounded-lg border border-[#EFE6E3] mb-6"
+            className="grid grid-cols-2 gap-1 p-1 bg-[#FBF4F3] rounded-lg border border-[#EFE6E3]"
           >
             <button
               type="button"
@@ -156,7 +145,7 @@ export function LoginPage() {
           {infoMsg && (
             <div
               role="status"
-              className="mb-4 rounded-md border border-[#CBE0D2] bg-[#F2F8F4] px-4 py-3 text-xs text-[#356347] leading-relaxed"
+              className="rounded-md border border-[#CBE0D2] bg-[#F2F8F4] px-4 py-3 text-xs text-[#356347] leading-relaxed"
             >
               {infoMsg}
             </div>
@@ -165,7 +154,7 @@ export function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="mb-4 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed"
+              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed"
             >
               {errorMsg}
             </div>
@@ -244,6 +233,10 @@ export function LoginPage() {
             </button>
           </form>
         </div>
+      </div>
+
+      <div className="py-4 text-center text-xs text-[#8C7A77]">
+        © {new Date().getFullYear()} {STUDIO.name}. All rights reserved.
       </div>
     </div>
   );
