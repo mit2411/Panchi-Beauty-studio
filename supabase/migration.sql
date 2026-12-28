@@ -33,6 +33,7 @@ returns boolean
 language sql
 stable
 security definer
+set search_path = public
 as $$
   select
     exists (
@@ -62,23 +63,23 @@ alter table public.bookings enable row level security;
 do $$
 begin
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'insert_own_booking') then
-    create policy "insert_own_booking" on public.bookings for insert with check (auth.uid() = user_id and status = 'pending');
+    create policy "insert_own_booking" on public.bookings for insert to authenticated with check (auth.uid() = user_id and status = 'pending');
   end if;
 
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'select_own_booking') then
-    create policy "select_own_booking" on public.bookings for select using (auth.uid() = user_id or public.is_studio_admin());
+    create policy "select_own_booking" on public.bookings for select to authenticated using (auth.uid() = user_id or public.is_studio_admin());
   end if;
 
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'customer_cancel_own_booking') then
-    create policy "customer_cancel_own_booking" on public.bookings for update using (auth.uid() = user_id and status in ('pending', 'confirmed')) with check (auth.uid() = user_id and status = 'cancelled');
+    create policy "customer_cancel_own_booking" on public.bookings for update to authenticated using (auth.uid() = user_id and status in ('pending', 'confirmed')) with check (auth.uid() = user_id and status = 'cancelled');
   end if;
 
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'admin_update_bookings') then
-    create policy "admin_update_bookings" on public.bookings for update using (public.is_studio_admin()) with check (public.is_studio_admin());
+    create policy "admin_update_bookings" on public.bookings for update to authenticated using (public.is_studio_admin()) with check (public.is_studio_admin());
   end if;
 
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'admin_delete_bookings') then
-    create policy "admin_delete_bookings" on public.bookings for delete using (public.is_studio_admin());
+    create policy "admin_delete_bookings" on public.bookings for delete to authenticated using (public.is_studio_admin());
   end if;
 end $$;
 
@@ -105,7 +106,7 @@ begin
   end if;
 
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reviews' and policyname = 'admin_delete_reviews') then
-    create policy "admin_delete_reviews" on public.reviews for delete using (public.is_studio_admin());
+    create policy "admin_delete_reviews" on public.reviews for delete to authenticated using (public.is_studio_admin());
   end if;
 end $$;
 
@@ -135,9 +136,19 @@ begin
   end if;
 
   if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'services' and policyname = 'admin_manage_services') then
-    create policy "admin_manage_services" on public.services for all using (public.is_studio_admin()) with check (public.is_studio_admin());
+    create policy "admin_manage_services" on public.services for all to authenticated using (public.is_studio_admin()) with check (public.is_studio_admin());
   end if;
 end $$;
+
+-- 6. Explicit table & schema GRANTs (prevents "permission denied for table ..." errors)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update, delete on public.bookings to authenticated;
+grant select, insert on public.reviews to anon, authenticated;
+grant delete on public.reviews to authenticated;
+grant select on public.services to anon, authenticated;
+grant insert, update, delete on public.services to authenticated;
+grant execute on function public.is_studio_admin() to anon, authenticated;
 
 -- Seed all 100 services
 insert into public.services (id, sort_order, category, name, price, description) values
