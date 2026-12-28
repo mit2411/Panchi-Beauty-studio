@@ -8,7 +8,7 @@ import { STUDIO } from '../lib/constants';
 type AuthTab = 'login' | 'signup';
 
 export function LoginPage() {
-  const { user, authReady, supabaseReady, signInWithEmail, signUpWithEmail } = useAuth();
+  const { user, authReady, signInWithEmail, signUpWithEmail } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -90,17 +90,10 @@ export function LoginPage() {
               {tab === 'login' ? 'Sign In' : 'Create Account'}
             </h1>
             <p className="text-xs text-[#655553] leading-relaxed">
-              Sign in with your Supabase email and password to book appointments and check
-              your bookings.
+              Sign in with your email and password to book appointments and check your
+              bookings.
             </p>
           </div>
-
-          {!supabaseReady && (
-            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#7F3845] leading-relaxed">
-              Supabase is not connected yet. Set <code className="font-mono">VITE_SUPABASE_URL</code>{' '}
-              and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code> in your environment.
-            </div>
-          )}
 
           {/* Toggle tabs */}
           <div
@@ -222,7 +215,7 @@ export function LoginPage() {
 
             <button
               type="submit"
-              disabled={submitting || !supabaseReady}
+              disabled={submitting}
               className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {submitting

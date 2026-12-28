@@ -2,7 +2,7 @@ export const STUDIO = {
   name: 'Panchi Beauty Studio',
   tagline: 'Bridal & Beauty Studio in Godhra',
   googleRating: 4.3,
-  phones: ['8511284869', '9328428856', '8460206567'] as const,
+  phones: ['8511284869'] as const,
   email: 'panchibridalstudio@gmail.com',
   instagramUrl:
     'https://www.instagram.com/yogu_makeup__artist?utm_source=ig_web_button_share_sheet&knvt=ZDNlZDc0MzIxNw==',

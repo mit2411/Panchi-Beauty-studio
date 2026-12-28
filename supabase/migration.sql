@@ -1,7 +1,7 @@
 -- ============================================================================
 -- Panchi Beauty Studio — Supabase PostgreSQL Migration & Seed Script
 -- Safe order: runs extensions, tables (profiles first, then bookings, reviews, services),
--- RLS policies, admin check function, and upserts all 100 studio services.
+-- RLS policies with safe drop cascade, admin check function, and upserts all 100 studio services.
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -17,13 +17,13 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
-drop policy if exists "users_read_own_profile" on public.profiles;
+drop policy if exists "users_read_own_profile" on public.profiles cascade;
 create policy "users_read_own_profile"
   on public.profiles
   for select
   using (auth.uid() = id);
 
-drop policy if exists "users_insert_own_profile" on public.profiles;
+drop policy if exists "users_insert_own_profile" on public.profiles cascade;
 create policy "users_insert_own_profile"
   on public.profiles
   for insert
@@ -61,33 +61,33 @@ create table if not exists public.bookings (
 
 alter table public.bookings enable row level security;
 
-drop policy if exists "insert_own_booking" on public.bookings;
+drop policy if exists "insert_own_booking" on public.bookings cascade;
 create policy "insert_own_booking"
   on public.bookings
   for insert
   with check (auth.uid() = user_id and status = 'pending');
 
-drop policy if exists "select_own_booking" on public.bookings;
+drop policy if exists "select_own_booking" on public.bookings cascade;
 create policy "select_own_booking"
   on public.bookings
   for select
   using (auth.uid() = user_id or public.is_studio_admin());
 
-drop policy if exists "customer_cancel_own_booking" on public.bookings;
+drop policy if exists "customer_cancel_own_booking" on public.bookings cascade;
 create policy "customer_cancel_own_booking"
   on public.bookings
   for update
   using (auth.uid() = user_id and status in ('pending', 'confirmed'))
   with check (auth.uid() = user_id and status = 'cancelled');
 
-drop policy if exists "admin_update_bookings" on public.bookings;
+drop policy if exists "admin_update_bookings" on public.bookings cascade;
 create policy "admin_update_bookings"
   on public.bookings
   for update
   using (public.is_studio_admin())
   with check (public.is_studio_admin());
 
-drop policy if exists "admin_delete_bookings" on public.bookings;
+drop policy if exists "admin_delete_bookings" on public.bookings cascade;
 create policy "admin_delete_bookings"
   on public.bookings
   for delete
@@ -105,13 +105,13 @@ create table if not exists public.reviews (
 
 alter table public.reviews enable row level security;
 
-drop policy if exists "public_read_reviews" on public.reviews;
+drop policy if exists "public_read_reviews" on public.reviews cascade;
 create policy "public_read_reviews"
   on public.reviews
   for select
   using (true);
 
-drop policy if exists "public_insert_reviews" on public.reviews;
+drop policy if exists "public_insert_reviews" on public.reviews cascade;
 create policy "public_insert_reviews"
   on public.reviews
   for insert
@@ -121,7 +121,7 @@ create policy "public_insert_reviews"
     and char_length(trim(comment)) between 6 and 800
   );
 
-drop policy if exists "admin_delete_reviews" on public.reviews;
+drop policy if exists "admin_delete_reviews" on public.reviews cascade;
 create policy "admin_delete_reviews"
   on public.reviews
   for delete
@@ -146,13 +146,13 @@ create table if not exists public.services (
 
 alter table public.services enable row level security;
 
-drop policy if exists "public_read_services" on public.services;
+drop policy if exists "public_read_services" on public.services cascade;
 create policy "public_read_services"
   on public.services
   for select
   using (true);
 
-drop policy if exists "admin_manage_services" on public.services;
+drop policy if exists "admin_manage_services" on public.services cascade;
 create policy "admin_manage_services"
   on public.services
   for all

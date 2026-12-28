@@ -108,14 +108,14 @@ export function HomePage() {
 
   return (
     <div className="bg-[#FDFBF8]">
-      {/* 1. Hero Section */}
+      {/* 1. Hero Section — Studio storefront photo only */}
       <section className="relative overflow-hidden border-b border-[#E8DCD9] bg-[#FBF4F3]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 lg:py-20 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-6 flex flex-col justify-center"
+            className="lg:col-span-7 flex flex-col justify-center"
           >
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#655553] mb-4">
               <span className="uppercase tracking-[0.14em] text-[#A68246]">
@@ -128,20 +128,20 @@ export function HomePage() {
               </span>
             </div>
 
-            <h1 className="font-serif text-[clamp(2.35rem,4.5vw,3.9rem)] font-semibold leading-[1.1] tracking-tight text-[#261F1E] mb-5">
+            <h1 className="font-serif text-[clamp(2.35rem,4.5vw,4.1rem)] font-semibold leading-[1.1] tracking-tight text-[#261F1E] mb-5">
               Real bridal artistry crafted with grace in Godhra.
             </h1>
 
-            <p className="text-base text-[#524543] leading-relaxed mb-8 max-w-lg">
+            <p className="text-base text-[#524543] leading-relaxed mb-8 max-w-xl">
               From HD bridal makeup and Panetar draping to Korean glass-skin facials, L&apos;Oreal
               hair care, nail art, and men&apos;s grooming — explore all {SERVICES.length} services
-              with transparent pricing.
+              with transparent pricing at {STUDIO.name}.
             </p>
 
             <div className="flex flex-wrap items-center gap-3.5">
               <Link
                 to="/booking"
-                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors whitespace-nowrap shadow-xs"
               >
                 <span>Book Appointment</span>
                 <ArrowRight className="w-4 h-4" />
@@ -159,33 +159,18 @@ export function HomePage() {
             </p>
           </motion.div>
 
-          <div className="lg:col-span-6 grid grid-cols-12 gap-4 items-stretch min-h-[380px] sm:min-h-[460px]">
-            <div className="col-span-7 rounded-xl overflow-hidden border border-[#E8DCD9] bg-white">
+          <div className="lg:col-span-5">
+            <div className="rounded-xl overflow-hidden border border-[#E8DCD9] bg-white shadow-md aspect-[4/3]">
               <StudioImage
-                src={STUDIO.images.ivoryOutdoor}
-                alt="Outdoor daylight bridal portrait styled by Panchi Beauty Studio"
-                className="w-full h-full object-cover object-top"
-                fallbackLabel="Panchi Beauty Studio"
+                src={STUDIO.images.storefront}
+                alt="Panchi Beauty Studio storefront in Shala Pol, Godhra"
+                className="w-full h-full object-cover object-center"
+                fallbackLabel="Panchi Beauty Studio Storefront"
               />
             </div>
-            <div className="col-span-5 flex flex-col gap-4">
-              <div className="flex-1 rounded-xl overflow-hidden border border-[#E8DCD9] bg-white">
-                <StudioImage
-                  src={STUDIO.images.bridalEmerald}
-                  alt="Close-up emerald kundan bridal makeup look"
-                  className="w-full h-full object-cover object-top"
-                  fallbackLabel="Bridal Makeup"
-                />
-              </div>
-              <div className="flex-1 rounded-xl overflow-hidden border border-[#E8DCD9] bg-white">
-                <StudioImage
-                  src={STUDIO.images.storefront}
-                  alt="Panchi Beauty Studio storefront in Godhra"
-                  className="w-full h-full object-cover object-center"
-                  fallbackLabel="Our Studio"
-                />
-              </div>
-            </div>
+            <p className="text-center text-xs text-[#655553] mt-3 italic">
+              Our studio entrance at Shala Pol, Kachhiyawad, Godhra
+            </p>
           </div>
         </div>
       </section>
@@ -366,7 +351,7 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 6. Reviews Preview (4.3 Google Rating + Live Customer Reviews) */}
+      {/* 6. Reviews Preview */}
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-20 lg:py-24 border-b border-[#EFE6E3]">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
@@ -422,7 +407,7 @@ export function HomePage() {
                   Be the first to post a review
                 </h3>
                 <p className="text-sm text-[#655553] max-w-md mb-5">
-                  Visited Panchi Beauty Studio recently? Share your thoughts on our bridal
+                  Visited {STUDIO.name} recently? Share your thoughts on our bridal
                   makeup, hair styling, or skin treatments — reviews appear live immediately.
                 </p>
                 <Link

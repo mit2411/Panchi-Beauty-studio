@@ -138,7 +138,7 @@ export const SERVICES: StudioService[] = [
     price: 3000,
     description: 'Full glam makeup with premium long-wear products for weddings and grand events.',
     featured: true,
-    image: '/assets/aistudio/1_c731a403.webp',
+
   },
   {
     id: 'hd-finish-makeup-women',
@@ -148,7 +148,7 @@ export const SERVICES: StudioService[] = [
     price: 2500,
     description: 'HD camera-ready makeup offering a luminous, flawless finish in every light.',
     featured: true,
-    image: '/assets/aistudio/15_2cabb6e1.webp',
+
   },
   {
     id: 'party-makeup-women',
@@ -168,7 +168,7 @@ export const SERVICES: StudioService[] = [
     price: 2000,
     description: 'Bridal-grade O3+ glow facial to brighten and prep skin before wedding ceremonies.',
     featured: true,
-    image: '/assets/aistudio/7_99ed313.webp',
+
   },
   {
     id: 'aroma-magic-instant-glow-facial-women',
@@ -476,7 +476,7 @@ export const SERVICES: StudioService[] = [
     price: 1400,
     description: 'Full-hand custom nail extensions sculpted for elegant bridal hands.',
     featured: true,
-    image: '/assets/aistudio/12_bfaa36aa.webp',
+
   },
   {
     id: 'both-hands-nail-overlays-women',
@@ -634,7 +634,7 @@ export const SERVICES: StudioService[] = [
     price: 650,
     description: 'Custom women’s haircut with precision shaping and finished styling.',
     featured: true,
-    image: '/assets/aistudio/3_dd894fc2.webp',
+
   },
   {
     id: 'hair-cut-for-girls',
@@ -788,7 +788,7 @@ export const SERVICES: StudioService[] = [
     price: 4000,
     description: 'Intensive keratin smoothing treatment for silky, manageable, glossy hair.',
     featured: true,
-    image: '/assets/aistudio/14_a7bee77f.webp',
+
   },
   {
     id: 'body-shop-scalp-detox-hair-ritual-women',

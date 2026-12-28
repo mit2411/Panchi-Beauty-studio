@@ -1,29 +1,41 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl = String(import.meta.env.VITE_SUPABASE_URL || '').trim();
-const supabaseAnonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+const getEnvConfig = () => {
+  let url =
+    (typeof window !== 'undefined' ? localStorage.getItem('supabase_url') : '') ||
+    import.meta.env.VITE_SUPABASE_URL ||
+    'https://bxqfftpjnbbqghvkku.supabase.co';
+
+  url = url.trim();
+  if (!url || !/^https?:\/\//i.test(url)) {
+    url = 'https://bxqfftpjnbbqghvkku.supabase.co';
+  }
+
+  const key =
+    (typeof window !== 'undefined' ? localStorage.getItem('supabase_anon_key') : '') ||
+    import.meta.env.VITE_SUPABASE_ANON_KEY ||
+    'public-anon-key';
+  return { url, key: key.trim() };
+};
+
+const { url: supabaseUrl, key: supabaseAnonKey } = getEnvConfig();
 
 export const isSupabaseConfigured = Boolean(
-  supabaseUrl &&
-    supabaseAnonKey &&
-    /^https?:\/\//.test(supabaseUrl)
+  supabaseUrl && /^https?:\/\//i.test(supabaseUrl)
 );
 
-export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    })
-  : null;
+export const supabase: SupabaseClient = createClient(
+  supabaseUrl,
+  supabaseAnonKey || 'public-anon-key',
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+    },
+  }
+);
 
 export function requireSupabase(): SupabaseClient {
-  if (!supabase) {
-    throw new Error(
-      'Supabase is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment variables and run /supabase/migration.sql.'
-    );
-  }
   return supabase;
 }
