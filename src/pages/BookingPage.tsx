@@ -1,9 +1,10 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Calendar, Clock, Phone } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { CheckCircle2, Calendar, Clock, Phone, Copy, Check } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { createBooking } from '../lib/bookings';
+import { createBooking, formatBookingCode } from '../lib/bookings';
 import { STUDIO, TIME_SLOTS, formatINR, getTodayISO } from '../lib/constants';
 import { SERVICES, getServicesByCategory } from '../lib/services';
 
@@ -36,6 +37,7 @@ export function BookingPage() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [copiedPass, setCopiedPass] = useState(false);
   const [confirmedRef, setConfirmedRef] = useState<{
     id: string;
     serviceName: string;
@@ -101,6 +103,17 @@ export function BookingPage() {
     }
   };
 
+  const bookingCode = confirmedRef ? formatBookingCode(confirmedRef.id) : '';
+
+  const copyBookingCode = () => {
+    if (!bookingCode || !navigator.clipboard) return;
+    navigator.clipboard.writeText(bookingCode).then(() => {
+      setCopiedPass(true);
+      showToast(`Booking ID ${bookingCode} copied!`, 'success');
+      setTimeout(() => setCopiedPass(false), 2000);
+    }).catch(() => {});
+  };
+
   return (
     <div className="bg-[#FDFBF8] min-h-[80vh]">
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
@@ -113,14 +126,19 @@ export function BookingPage() {
           </h1>
           <p className="text-sm text-[#655553] max-w-xl">
             Reserve your preferred service and 30-minute time slot between 10:00 AM and 8:00 PM.
-            Saved directly to your Supabase account.
+            You&apos;ll receive a Booking ID pass to show at studio reception.
           </p>
         </div>
       </section>
 
       <section className="max-w-5xl mx-auto px-5 sm:px-8 py-12 pb-20">
         {confirmedRef ? (
-          <div className="bg-white border border-[#E8DCD9] rounded-xl p-8 sm:p-10 max-w-2xl mx-auto text-center space-y-5">
+          <motion.div
+            initial={{ opacity: 0, scale: 0.98, y: 12 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="bg-white border border-[#E8DCD9] rounded-xl p-8 sm:p-10 max-w-2xl mx-auto text-center space-y-5"
+          >
             <div className="w-12 h-12 rounded-full bg-[#EDF4EF] text-[#356347] mx-auto flex items-center justify-center">
               <CheckCircle2 className="w-6 h-6" />
             </div>
@@ -128,10 +146,32 @@ export function BookingPage() {
               Appointment Request Received
             </h2>
             <p className="text-sm text-[#655553] leading-relaxed">
-              Thank you! Your booking request is currently marked as <strong>Pending</strong>.
-              Our studio will review and confirm your slot shortly.
+              Your booking is saved as <strong>Pending</strong>. Show this Booking ID or verify your
+              User ID &amp; Password at our studio reception desk when you arrive.
             </p>
-            <div className="bg-[#FBF4F3] border border-[#EFE6E3] rounded-lg p-5 text-left text-sm space-y-2">
+            <div className="bg-[#FBF4F3] border border-[#EFE6E3] rounded-lg p-5 text-left text-sm space-y-2.5">
+              <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-[#E8DCD9]">
+                <span className="text-xs uppercase tracking-wider text-[#A68246] font-medium">
+                  Reception Pass ID
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-base font-bold text-[#9E4B5A] tabular-nums tracking-wider">
+                    {bookingCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={copyBookingCode}
+                    aria-label="Copy Booking ID"
+                    className="p-1.5 rounded bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E] cursor-pointer"
+                  >
+                    {copiedPass ? (
+                      <Check className="w-3.5 h-3.5 text-[#356347]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              </div>
               <div className="flex justify-between gap-4">
                 <span className="text-[#655553]">Service</span>
                 <span className="font-medium text-[#261F1E] text-right">
@@ -150,12 +190,12 @@ export function BookingPage() {
                   {confirmedRef.bookingDate} · {confirmedRef.timeSlot}
                 </span>
               </div>
-              <div className="flex justify-between gap-4">
-                <span className="text-[#655553]">Reference ID</span>
-                <span className="text-xs font-mono text-[#655553]">
-                  {confirmedRef.id.slice(0, 10).toUpperCase()}
-                </span>
-              </div>
+              {user?.email && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#655553]">Account ID</span>
+                  <span className="text-xs text-[#261F1E]">{user.email}</span>
+                </div>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
               <Link
@@ -172,7 +212,7 @@ export function BookingPage() {
                 Book Another Service
               </button>
             </div>
-          </div>
+          </motion.div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <form

@@ -37,7 +37,6 @@ export const STUDIO = {
 
 export const ADMIN_EMAILS: string[] = [
   'panchibridalstudio@gmail.com',
-  'mitpatel241120007@gmail.com',
   ...(import.meta.env.VITE_ADMIN_EMAIL
     ? [String(import.meta.env.VITE_ADMIN_EMAIL).trim().toLowerCase()]
     : []),

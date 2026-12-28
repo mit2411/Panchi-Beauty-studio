@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { X } from 'lucide-react';
 import { StudioImage } from '../components/StudioImage';
 import { STUDIO } from '../lib/constants';
@@ -149,7 +150,12 @@ export function GalleryPage() {
   return (
     <div className="bg-[#FDFBF8] min-h-[80vh]">
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16"
+        >
           <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-3">
             Real Studio Portfolio
           </p>
@@ -160,7 +166,7 @@ export function GalleryPage() {
             Real brides, floral hairstyles, Gujarati Panetar &amp; Patola draping, festive
             makeovers, and behind-the-scenes moments at {STUDIO.name}, Godhra.
           </p>
-        </div>
+        </motion.div>
       </section>
 
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-12 pb-20">
@@ -180,7 +186,7 @@ export function GalleryPage() {
                 onClick={() => setFilter(item)}
                 className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#9E4B5A] text-white'
+                    ? 'bg-[#9E4B5A] text-white shadow-xs'
                     : 'bg-white border border-[#E8DCD9] text-[#655553] hover:text-[#261F1E] hover:bg-[#FBF4F3]'
                 }`}
               >
@@ -190,38 +196,59 @@ export function GalleryPage() {
           })}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
-          {visibleItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setActiveItem(item)}
-              className="group text-left rounded-lg border border-[#E8DCD9] bg-white overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E4B5A]"
-            >
-              <div className="aspect-[4/5] overflow-hidden bg-[#FBF4F3]">
-                <StudioImage
-                  src={item.src}
-                  alt={item.alt}
-                  className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
-                  fallbackLabel={item.title}
-                />
-              </div>
-              <div className="px-4 py-3.5">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <h2 className="font-serif text-base font-semibold text-[#261F1E]">
-                    {item.title}
-                  </h2>
-                  <span className="text-[11px] text-[#A68246] shrink-0">
-                    {item.category}
-                  </span>
+        <motion.div
+          layout
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7"
+        >
+          <AnimatePresence mode="popLayout">
+            {visibleItems.map((item, idx) => (
+              <motion.button
+                layout
+                key={item.id}
+                type="button"
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{
+                  duration: 0.35,
+                  delay: Math.min(idx * 0.03, 0.2),
+                  ease: [0.16, 1, 0.3, 1],
+                }}
+                whileHover={{ y: -3 }}
+                onClick={() => setActiveItem(item)}
+                className="group text-left rounded-lg border border-[#E8DCD9] bg-white overflow-hidden hover:shadow-md transition-shadow duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E4B5A]"
+              >
+                <div className="aspect-[4/5] overflow-hidden bg-[#FBF4F3]">
+                  <StudioImage
+                    src={item.src}
+                    alt={item.alt}
+                    className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                    fallbackLabel={item.title}
+                  />
                 </div>
-                <p className="text-xs text-[#655553] leading-relaxed">{item.caption}</p>
-              </div>
-            </button>
-          ))}
-        </div>
+                <div className="px-4 py-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <h2 className="font-serif text-base font-semibold text-[#261F1E]">
+                      {item.title}
+                    </h2>
+                    <span className="text-[11px] text-[#A68246] shrink-0">
+                      {item.category}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#655553] leading-relaxed">{item.caption}</p>
+                </div>
+              </motion.button>
+            ))}
+          </AnimatePresence>
+        </motion.div>
 
-        <div className="mt-16 text-center">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+          className="mt-16 text-center"
+        >
           <p className="text-sm text-[#655553] mb-4">
             Planning your wedding look or festive makeover in Godhra?
           </p>
@@ -231,51 +258,61 @@ export function GalleryPage() {
           >
             Book a Consultation
           </Link>
-        </div>
+        </motion.div>
       </section>
 
       {/* Lightbox Modal */}
-      {activeItem && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={activeItem.title}
-          onClick={() => setActiveItem(null)}
-          className="fixed inset-0 z-50 bg-[#1B1413]/85 backdrop-blur-sm flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden border border-[#E8DCD9]"
+      <AnimatePresence>
+        {activeItem && (
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label={activeItem.title}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setActiveItem(null)}
+            className="fixed inset-0 z-50 bg-[#1B1413]/85 backdrop-blur-sm flex items-center justify-center p-4"
           >
-            <button
-              type="button"
-              onClick={() => setActiveItem(null)}
-              aria-label="Close image preview"
-              className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 text-[#261F1E] flex items-center justify-center hover:bg-white shadow cursor-pointer"
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-4xl w-full bg-white rounded-xl overflow-hidden border border-[#E8DCD9]"
             >
-              <X className="w-4 h-4" />
-            </button>
-            <div className="bg-[#1E1716] max-h-[76vh] overflow-hidden flex items-center justify-center">
-              <img
-                src={activeItem.src}
-                alt={activeItem.alt}
-                className="w-full max-h-[76vh] object-contain"
-              />
-            </div>
-            <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="font-serif text-lg font-semibold text-[#261F1E]">
-                  {activeItem.title}
-                </h3>
-                <p className="text-xs text-[#655553]">{activeItem.caption}</p>
+              <button
+                type="button"
+                onClick={() => setActiveItem(null)}
+                aria-label="Close image preview"
+                className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 text-[#261F1E] flex items-center justify-center hover:bg-white shadow cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <div className="bg-[#1E1716] max-h-[76vh] overflow-hidden flex items-center justify-center">
+                <img
+                  src={activeItem.src}
+                  alt={activeItem.alt}
+                  className="w-full max-h-[76vh] object-contain"
+                />
               </div>
-              <span className="text-xs text-[#A68246] shrink-0">
-                {activeItem.category}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
+              <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-serif text-lg font-semibold text-[#261F1E]">
+                    {activeItem.title}
+                  </h3>
+                  <p className="text-xs text-[#655553]">{activeItem.caption}</p>
+                </div>
+                <span className="text-xs text-[#A68246] shrink-0">
+                  {activeItem.category}
+                </span>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

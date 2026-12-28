@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { Search, ArrowRight, X } from 'lucide-react';
 import { formatINR } from '../lib/constants';
 import {
@@ -42,7 +43,12 @@ export function ServicesPage() {
     <div className="bg-[#FDFBF8] min-h-[80vh]">
       {/* Page header */}
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16"
+        >
           <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-3">
             Full Studio Menu
           </p>
@@ -65,7 +71,7 @@ export function ServicesPage() {
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       {/* Filter & search controls */}
@@ -162,7 +168,14 @@ export function ServicesPage() {
         ) : (
           <div className="divide-y divide-[#EFE6E3]">
             {grouped.map((group) => (
-              <div key={group.category} className="py-12 first:pt-10">
+              <motion.div
+                key={group.category}
+                initial={{ opacity: 0, y: 14 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.08 }}
+                transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+                className="py-12 first:pt-10"
+              >
                 <div className="flex items-baseline justify-between gap-4 mb-6">
                   <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#261F1E]">
                     {group.category}
@@ -175,9 +188,11 @@ export function ServicesPage() {
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
                   {group.services.map((service) => (
-                    <div
+                    <motion.div
                       key={service.id}
-                      className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 bg-white border border-[#E8DCD9] rounded-lg px-5 py-4 hover:border-[#D5C3BE] transition-colors"
+                      whileHover={{ y: -2 }}
+                      transition={{ duration: 0.18 }}
+                      className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 bg-white border border-[#E8DCD9] rounded-lg px-5 py-4 hover:border-[#D5C3BE] hover:shadow-xs transition-all duration-200"
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-baseline gap-2 mb-1">
@@ -204,10 +219,10 @@ export function ServicesPage() {
                           Book
                         </Link>
                       </div>
-                    </div>
+                    </motion.div>
                   ))}
                 </div>
-              </div>
+              </motion.div>
             ))}
           </div>
         )}

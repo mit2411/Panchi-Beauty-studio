@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Calendar, Clock, ArrowRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Calendar, Clock, ArrowRight, Copy, Check } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { BookingRecord, cancelOwnBooking, fetchUserBookings } from '../lib/bookings';
+import {
+  BookingRecord,
+  cancelOwnBooking,
+  fetchUserBookings,
+  formatBookingCode,
+} from '../lib/bookings';
 import { formatINR } from '../lib/constants';
 import { StatusLabel } from '../components/StatusLabel';
 
@@ -13,6 +19,7 @@ export function MyBookingsPage() {
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const loadBookings = useCallback(async () => {
@@ -54,19 +61,35 @@ export function MyBookingsPage() {
     }
   };
 
+  const handleCopyCode = (bookingId: string) => {
+    const code = formatBookingCode(bookingId);
+    if (!navigator.clipboard) return;
+    navigator.clipboard
+      .writeText(code)
+      .then(() => {
+        setCopiedId(bookingId);
+        showToast(`Booking ID ${code} copied for shop reception!`, 'success');
+        setTimeout(() => setCopiedId(null), 2000);
+      })
+      .catch(() => {});
+  };
+
   return (
     <div className="bg-[#FDFBF8] min-h-[80vh]">
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
         <div className="max-w-5xl mx-auto px-5 sm:px-8 py-12 sm:py-14 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-2">
-              Your Schedule
+              Shop Reception Pass
             </p>
             <h1 className="font-serif text-4xl font-semibold text-[#261F1E]">
               My Bookings
             </h1>
             {user?.email && (
-              <p className="text-xs text-[#655553] mt-1">{user.email}</p>
+              <p className="text-xs text-[#655553] mt-1">
+                {user.email} · Show your Booking ID or give your User ID &amp; Password at studio
+                reception
+              </p>
             )}
           </div>
           <Link
@@ -99,7 +122,12 @@ export function MyBookingsPage() {
             ))}
           </div>
         ) : bookings.length === 0 ? (
-          <div className="bg-white border border-[#E8DCD9] rounded-xl py-16 px-6 text-center">
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+            className="bg-white border border-[#E8DCD9] rounded-xl py-16 px-6 text-center"
+          >
             <h2 className="font-serif text-2xl font-semibold text-[#261F1E] mb-2">
               No appointments yet
             </h2>
@@ -114,65 +142,89 @@ export function MyBookingsPage() {
               <span>Book Your First Appointment</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
-          </div>
+          </motion.div>
         ) : (
           <div className="space-y-4">
-            {bookings.map((booking) => (
-              <article
-                key={booking.id}
-                className="bg-white border border-[#E8DCD9] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5"
-              >
-                <div className="space-y-1.5 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655553]">
-                    <StatusLabel status={booking.status} />
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">
-                      Booked{' '}
-                      {new Date(booking.createdAt).toLocaleDateString('en-IN', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                    </span>
+            {bookings.map((booking, index) => {
+              const code = formatBookingCode(booking.id);
+              return (
+                <motion.article
+                  key={booking.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: 0.32,
+                    delay: Math.min(index * 0.05, 0.3),
+                    ease: [0.16, 1, 0.3, 1],
+                  }}
+                  className="bg-white border border-[#E8DCD9] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 hover:border-[#D5C3BE] transition-colors"
+                >
+                  <div className="space-y-1.5 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655553]">
+                      <StatusLabel status={booking.status} />
+                      <span aria-hidden="true">·</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(booking.id)}
+                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#9E4B5A] hover:text-[#7F3845] cursor-pointer tabular-nums"
+                        title="Copy Booking ID for shop reception"
+                      >
+                        <span>ID: {code}</span>
+                        {copiedId === booking.id ? (
+                          <Check className="w-3 h-3 text-[#356347]" />
+                        ) : (
+                          <Copy className="w-3 h-3" />
+                        )}
+                      </button>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        Booked{' '}
+                        {new Date(booking.createdAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    </div>
+                    <h2 className="font-serif text-xl font-semibold text-[#261F1E]">
+                      {booking.serviceName}
+                    </h2>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#655553] tabular-nums pt-0.5">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-3.5 h-3.5 text-[#A68246]" />
+                        {booking.bookingDate}
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-[#A68246]" />
+                        {booking.timeSlot}
+                      </span>
+                      <span>{booking.phone}</span>
+                    </div>
+                    {booking.notes && (
+                      <p className="text-xs text-[#655553] pt-1">
+                        Note: {booking.notes}
+                      </p>
+                    )}
                   </div>
-                  <h2 className="font-serif text-xl font-semibold text-[#261F1E]">
-                    {booking.serviceName}
-                  </h2>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#655553] tabular-nums pt-0.5">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#A68246]" />
-                      {booking.bookingDate}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-[#A68246]" />
-                      {booking.timeSlot}
-                    </span>
-                    <span>{booking.phone}</span>
-                  </div>
-                  {booking.notes && (
-                    <p className="text-xs text-[#655553] pt-1">
-                      Note: {booking.notes}
-                    </p>
-                  )}
-                </div>
 
-                <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
-                  <span className="text-base font-semibold text-[#261F1E] tabular-nums">
-                    {formatINR(booking.servicePrice)} onwards
-                  </span>
-                  {(booking.status === 'pending' || booking.status === 'confirmed') && (
-                    <button
-                      type="button"
-                      disabled={cancellingId === booking.id}
-                      onClick={() => handleCancel(booking.id)}
-                      className="px-3.5 py-1.5 text-xs font-medium text-[#9E4B5A] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
-                    >
-                      {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))}
+                  <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
+                    <span className="text-base font-semibold text-[#261F1E] tabular-nums">
+                      {formatINR(booking.servicePrice)} onwards
+                    </span>
+                    {(booking.status === 'pending' || booking.status === 'confirmed') && (
+                      <button
+                        type="button"
+                        disabled={cancellingId === booking.id}
+                        onClick={() => handleCancel(booking.id)}
+                        className="px-3.5 py-1.5 text-xs font-medium text-[#9E4B5A] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
+                      >
+                        {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
+                      </button>
+                    )}
+                  </div>
+                </motion.article>
+              );
+            })}
           </div>
         )}
       </section>

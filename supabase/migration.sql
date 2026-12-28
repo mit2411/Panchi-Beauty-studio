@@ -40,7 +40,10 @@ as $$
       select 1 from public.profiles
       where id = auth.uid() and role = 'admin'
     )
-    or lower(coalesce(auth.jwt() ->> 'email', '')) = lower(coalesce(current_setting('app.admin_email', true), ''));
+    or lower(coalesce(auth.jwt() ->> 'email', '')) in (
+      'panchibridalstudio@gmail.com',
+      lower(coalesce(current_setting('app.admin_email', true), ''))
+    );
 $$;
 
 -- 3. Bookings table

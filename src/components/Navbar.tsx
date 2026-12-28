@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -84,69 +85,77 @@ export function Navbar() {
           onClick={() => setMobileOpen((prev) => !prev)}
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={mobileOpen}
-          className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-md text-[#261F1E] hover:bg-[#FBF4F3] transition-colors"
+          className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-md text-[#261F1E] hover:bg-[#FBF4F3] transition-colors cursor-pointer"
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
 
       {/* Mobile navigation drawer */}
-      {mobileOpen && (
-        <div className="md:hidden border-t border-[#E8DCD9] bg-[#FDFBF8]">
-          <nav className="px-5 py-4 flex flex-col gap-1" aria-label="Mobile navigation">
-            <NavLink
-              to="/"
-              onClick={() => setMobileOpen(false)}
-              className="py-2.5 text-sm font-medium text-[#261F1E] border-b border-[#F2E9E6]"
-            >
-              Home
-            </NavLink>
-            {navLinks.map((item) => (
+      <AnimatePresence>
+        {mobileOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -8 }}
+            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            className="md:hidden border-t border-[#E8DCD9] bg-[#FDFBF8]"
+          >
+            <nav className="px-5 py-4 flex flex-col gap-1" aria-label="Mobile navigation">
               <NavLink
-                key={item.to}
-                to={item.to}
+                to="/"
                 onClick={() => setMobileOpen(false)}
                 className="py-2.5 text-sm font-medium text-[#261F1E] border-b border-[#F2E9E6]"
               >
-                {item.label}
+                Home
               </NavLink>
-            ))}
-            <NavLink
-              to="/admin"
-              onClick={() => setMobileOpen(false)}
-              className="py-2.5 text-sm font-medium text-[#655553] border-b border-[#F2E9E6]"
-            >
-              Admin Portal
-            </NavLink>
-            <div className="pt-3 flex flex-col gap-2">
-              <Link
-                to="/booking"
-                onClick={() => setMobileOpen(false)}
-                className="w-full text-center px-5 py-2.5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors"
-              >
-                Book Appointment
-              </Link>
-              {user ? (
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  className="w-full text-center px-5 py-2.5 text-sm font-medium text-[#261F1E] border border-[#E8DCD9] bg-white rounded-md hover:bg-[#FBF4F3] transition-colors"
-                >
-                  Sign Out
-                </button>
-              ) : (
-                <Link
-                  to="/login"
+              {navLinks.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
                   onClick={() => setMobileOpen(false)}
-                  className="w-full text-center px-5 py-2.5 text-sm font-medium text-[#261F1E] border border-[#E8DCD9] bg-white rounded-md hover:bg-[#FBF4F3] transition-colors"
+                  className="py-2.5 text-sm font-medium text-[#261F1E] border-b border-[#F2E9E6]"
                 >
-                  Sign In
+                  {item.label}
+                </NavLink>
+              ))}
+              <NavLink
+                to="/admin"
+                onClick={() => setMobileOpen(false)}
+                className="py-2.5 text-sm font-medium text-[#655553] border-b border-[#F2E9E6]"
+              >
+                Owner Portal
+              </NavLink>
+              <div className="pt-3 flex flex-col gap-2">
+                <Link
+                  to="/booking"
+                  onClick={() => setMobileOpen(false)}
+                  className="w-full text-center px-5 py-2.5 text-sm font-medium text-white bg-[#9E4B5A] rounded-md hover:bg-[#7F3845] transition-colors"
+                >
+                  Book Appointment
                 </Link>
-              )}
-            </div>
-          </nav>
-        </div>
-      )}
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full text-center px-5 py-2.5 text-sm font-medium text-[#261F1E] border border-[#E8DCD9] bg-white rounded-md hover:bg-[#FBF4F3] transition-colors cursor-pointer"
+                  >
+                    Sign Out
+                  </button>
+                ) : (
+                  <Link
+                    to="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="w-full text-center px-5 py-2.5 text-sm font-medium text-[#261F1E] border border-[#E8DCD9] bg-white rounded-md hover:bg-[#FBF4F3] transition-colors"
+                  >
+                    Sign In
+                  </Link>
+                )}
+              </div>
+            </nav>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

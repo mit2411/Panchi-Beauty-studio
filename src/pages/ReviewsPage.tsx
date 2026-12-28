@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Star, Send } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -96,7 +97,12 @@ export function ReviewsPage() {
     <div className="bg-[#FDFBF8] min-h-[82vh]">
       {/* Header */}
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16 flex flex-col md:flex-row md:items-end justify-between gap-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16 flex flex-col md:flex-row md:items-end justify-between gap-6"
+        >
           <div>
             <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-3">
               Live Guest Feedback
@@ -137,7 +143,7 @@ export function ReviewsPage() {
               </p>
             </div>
           </div>
-        </div>
+        </motion.div>
       </section>
 
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-12 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
@@ -302,46 +308,55 @@ export function ReviewsPage() {
             </div>
           ) : (
             <div className="space-y-4">
-              {reviews.map((review) => (
-                <article
-                  key={review.id}
-                  className="bg-white border border-[#E8DCD9] rounded-xl p-6 space-y-3"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="font-serif text-lg font-semibold text-[#261F1E]">
-                        {review.reviewerName}
-                      </h3>
-                      <p className="text-xs text-[#655553] tabular-nums">
-                        {review.serviceName ? `${review.serviceName} · ` : ''}
-                        {new Date(review.createdAt).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </p>
+              <AnimatePresence initial={false}>
+                {reviews.map((review, index) => (
+                  <motion.article
+                    key={review.id}
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{
+                      duration: 0.35,
+                      delay: Math.min(index * 0.04, 0.2),
+                      ease: [0.16, 1, 0.3, 1],
+                    }}
+                    className="bg-white border border-[#E8DCD9] rounded-xl p-6 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="font-serif text-lg font-semibold text-[#261F1E]">
+                          {review.reviewerName}
+                        </h3>
+                        <p className="text-xs text-[#655553] tabular-nums">
+                          {review.serviceName ? `${review.serviceName} · ` : ''}
+                          {new Date(review.createdAt).toLocaleDateString('en-IN', {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                          })}
+                        </p>
+                      </div>
+                      <div
+                        className="flex items-center gap-0.5 shrink-0"
+                        aria-label={`${review.rating} out of 5 stars`}
+                      >
+                        {Array.from({ length: 5 }).map((_, i) => (
+                          <Star
+                            key={i}
+                            className={`w-4 h-4 ${
+                              i < review.rating
+                                ? 'fill-[#A68246] text-[#A68246]'
+                                : 'text-[#DED2CE]'
+                            }`}
+                          />
+                        ))}
+                      </div>
                     </div>
-                    <div
-                      className="flex items-center gap-0.5 shrink-0"
-                      aria-label={`${review.rating} out of 5 stars`}
-                    >
-                      {Array.from({ length: 5 }).map((_, i) => (
-                        <Star
-                          key={i}
-                          className={`w-4 h-4 ${
-                            i < review.rating
-                              ? 'fill-[#A68246] text-[#A68246]'
-                              : 'text-[#DED2CE]'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <p className="text-sm text-[#4A3E3C] leading-relaxed whitespace-pre-wrap">
-                    {review.comment}
-                  </p>
-                </article>
-              ))}
+                    <p className="text-sm text-[#4A3E3C] leading-relaxed whitespace-pre-wrap">
+                      {review.comment}
+                    </p>
+                  </motion.article>
+                ))}
+              </AnimatePresence>
             </div>
           )}
         </div>

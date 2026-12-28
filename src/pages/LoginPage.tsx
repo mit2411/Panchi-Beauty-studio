@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -91,7 +92,12 @@ export function LoginPage() {
       </div>
 
       <div className="flex-1 flex items-center justify-center px-5 sm:px-8 py-6">
-        <div className="max-w-md w-full bg-white border border-[#E8DCD9] rounded-xl p-8 shadow-sm space-y-6">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-md w-full bg-white border border-[#E8DCD9] rounded-xl p-8 shadow-sm space-y-6"
+        >
           <div className="text-center">
             <h1 className="font-serif text-3xl font-semibold text-[#261F1E] mb-1.5">
               {tab === 'login' ? 'Sign In' : 'Create Account'}
@@ -270,7 +276,7 @@ export function LoginPage() {
                 : 'Create Account'}
             </button>
           </form>
-        </div>
+        </motion.div>
       </div>
 
       <div className="py-4 text-center text-xs text-[#8C7A77]">

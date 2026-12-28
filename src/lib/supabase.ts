@@ -75,3 +75,16 @@ export function requireSupabase(): SupabaseClient {
   }
   return supabase;
 }
+
+export function createEphemeralClient(): SupabaseClient {
+  if (!isValidAnonKey(supabaseAnonKey)) {
+    throw new Error('Supabase Anon Key is missing or invalid.');
+  }
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  });
+}

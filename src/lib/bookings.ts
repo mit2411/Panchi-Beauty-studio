@@ -138,3 +138,53 @@ export async function cancelOwnBooking(bookingId: string): Promise<void> {
     throw new Error(error.message || 'Unable to cancel booking.');
   }
 }
+
+export function formatBookingCode(bookingId: string): string {
+  return bookingId.replace(/-/g, '').slice(0, 8).toUpperCase();
+}
+
+export async function verifyCustomerBookingsByCredentials(
+  email: string,
+  password: string
+): Promise<{
+  customerEmail: string;
+  customerName: string;
+  bookings: BookingRecord[];
+}> {
+  const { createEphemeralClient } = await import('./supabase');
+  const tempClient = createEphemeralClient();
+  const { data: authData, error: authError } = await tempClient.auth.signInWithPassword({
+    email: email.trim(),
+    password,
+  });
+
+  if (authError || !authData.user) {
+    throw new Error(authError?.message || 'Customer ID or password did not match.');
+  }
+
+  try {
+    const { data, error } = await tempClient
+      .from('bookings')
+      .select('*')
+      .eq('user_id', authData.user.id)
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (error) {
+      throw new Error(error.message || 'Unable to check customer bookings.');
+    }
+
+    const fullName =
+      (authData.user.user_metadata?.full_name as string | undefined) ||
+      authData.user.email?.split('@')[0] ||
+      'Customer';
+
+    return {
+      customerEmail: authData.user.email ?? email.trim(),
+      customerName: fullName,
+      bookings: ((data ?? []) as BookingRow[]).map(mapRow),
+    };
+  } finally {
+    await tempClient.auth.signOut().catch(() => {});
+  }
+}

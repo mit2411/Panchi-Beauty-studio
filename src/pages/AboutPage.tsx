@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Award,
@@ -44,7 +45,12 @@ export function AboutPage() {
     <div className="bg-[#FDFBF8]">
       {/* Header */}
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
-        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16"
+        >
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#655553] mb-3">
             <span className="uppercase tracking-[0.14em] text-[#A68246]">Our Story</span>
             <span aria-hidden="true">·</span>
@@ -60,18 +66,24 @@ export function AboutPage() {
             {STUDIO.tagline}. Real bridal artistry, hair care, nail art, and skincare rooted
             in warm Godhra hospitality.
           </p>
-        </div>
+        </motion.div>
       </section>
 
       {/* Real Artist & Storefront Story */}
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-16 lg:py-24 border-b border-[#EFE6E3]">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
-          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch"
+          >
             <div className="rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3] sm:col-span-2 aspect-[16/10]">
               <StudioImage
                 src={STUDIO.images.artistWork}
                 alt="Panchi Beauty Studio makeup artist working on a bride"
-                className="w-full h-full object-cover object-top"
+                className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.02]"
                 fallbackLabel="Panchi Beauty Studio Artist"
               />
             </div>
@@ -79,7 +91,7 @@ export function AboutPage() {
               <StudioImage
                 src={STUDIO.images.storefront}
                 alt="Panchi Beauty Studio storefront sign in Shala Pol, Godhra"
-                className="w-full h-full object-cover object-center"
+                className="w-full h-full object-cover object-center transition-transform duration-500 hover:scale-[1.02]"
                 fallbackLabel="Godhra Studio Exterior"
               />
             </div>
@@ -87,13 +99,19 @@ export function AboutPage() {
               <StudioImage
                 src={STUDIO.images.redTwirl}
                 alt="Bride in red bandhani lehenga inside Panchi Beauty Studio"
-                className="w-full h-full object-cover object-top"
+                className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.02]"
                 fallbackLabel="Bridal Portfolio"
               />
             </div>
-          </div>
+          </motion.div>
 
-          <div className="lg:col-span-6 flex flex-col justify-center space-y-5">
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+            className="lg:col-span-6 flex flex-col justify-center space-y-5"
+          >
             <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246]">
               Founder Philosophy
             </p>
@@ -129,28 +147,39 @@ export function AboutPage() {
                 Read &amp; Write Reviews
               </Link>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* Why Choose Us */}
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-16 lg:py-24 border-b border-[#EFE6E3]">
-        <div className="max-w-xl mb-12">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-xl mb-12"
+        >
           <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-2">
             Why Choose Us
           </p>
           <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#261F1E]">
             Craft, care &amp; consistency in every appointment.
           </h2>
-        </div>
+        </motion.div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {PILLARS.map((pillar) => {
+          {PILLARS.map((pillar, index) => {
             const Icon = pillar.icon;
             return (
-              <div
+              <motion.div
                 key={pillar.title}
-                className="bg-white border border-[#E8DCD9] rounded-lg p-7 space-y-3"
+                initial={{ opacity: 0, y: 16 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: 0.42, delay: index * 0.06, ease: [0.16, 1, 0.3, 1] }}
+                whileHover={{ y: -2 }}
+                className="bg-white border border-[#E8DCD9] rounded-lg p-7 space-y-3 hover:shadow-xs transition-shadow"
               >
                 <div className="w-10 h-10 rounded-md bg-[#FBF4F3] border border-[#EFE6E3] flex items-center justify-center text-[#9E4B5A]">
                   <Icon className="w-5 h-5" />
@@ -159,7 +188,7 @@ export function AboutPage() {
                   {pillar.title}
                 </h3>
                 <p className="text-sm text-[#655553] leading-relaxed">{pillar.text}</p>
-              </div>
+              </motion.div>
             );
           })}
         </div>
