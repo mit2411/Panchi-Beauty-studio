@@ -1,12 +1,11 @@
 -- ============================================================================
 -- Panchi Beauty Studio — Supabase PostgreSQL Migration & Seed Script
--- Safe order: runs extensions, tables (profiles first, then bookings, reviews, services),
--- RLS policies with safe drop cascade, admin check function, and upserts all 100 studio services.
+-- 100% Idempotent script using pg_policies checks to prevent any 42710 policy errors.
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
 
--- 1. Profiles table (must exist before foreign keys or admin checks)
+-- 1. Profiles table
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   email text not null unique,
@@ -17,17 +16,16 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
-drop policy if exists "users_read_own_profile" on public.profiles cascade;
-create policy "users_read_own_profile"
-  on public.profiles
-  for select
-  using (auth.uid() = id);
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'users_read_own_profile') then
+    create policy "users_read_own_profile" on public.profiles for select using (auth.uid() = id);
+  end if;
 
-drop policy if exists "users_insert_own_profile" on public.profiles cascade;
-create policy "users_insert_own_profile"
-  on public.profiles
-  for insert
-  with check (auth.uid() = id and role = 'customer');
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'users_insert_own_profile') then
+    create policy "users_insert_own_profile" on public.profiles for insert with check (auth.uid() = id and role = 'customer');
+  end if;
+end $$;
 
 -- 2. Helper function: checks if authenticated user is admin
 create or replace function public.is_studio_admin()
@@ -61,37 +59,28 @@ create table if not exists public.bookings (
 
 alter table public.bookings enable row level security;
 
-drop policy if exists "insert_own_booking" on public.bookings cascade;
-create policy "insert_own_booking"
-  on public.bookings
-  for insert
-  with check (auth.uid() = user_id and status = 'pending');
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'insert_own_booking') then
+    create policy "insert_own_booking" on public.bookings for insert with check (auth.uid() = user_id and status = 'pending');
+  end if;
 
-drop policy if exists "select_own_booking" on public.bookings cascade;
-create policy "select_own_booking"
-  on public.bookings
-  for select
-  using (auth.uid() = user_id or public.is_studio_admin());
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'select_own_booking') then
+    create policy "select_own_booking" on public.bookings for select using (auth.uid() = user_id or public.is_studio_admin());
+  end if;
 
-drop policy if exists "customer_cancel_own_booking" on public.bookings cascade;
-create policy "customer_cancel_own_booking"
-  on public.bookings
-  for update
-  using (auth.uid() = user_id and status in ('pending', 'confirmed'))
-  with check (auth.uid() = user_id and status = 'cancelled');
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'customer_cancel_own_booking') then
+    create policy "customer_cancel_own_booking" on public.bookings for update using (auth.uid() = user_id and status in ('pending', 'confirmed')) with check (auth.uid() = user_id and status = 'cancelled');
+  end if;
 
-drop policy if exists "admin_update_bookings" on public.bookings cascade;
-create policy "admin_update_bookings"
-  on public.bookings
-  for update
-  using (public.is_studio_admin())
-  with check (public.is_studio_admin());
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'admin_update_bookings') then
+    create policy "admin_update_bookings" on public.bookings for update using (public.is_studio_admin()) with check (public.is_studio_admin());
+  end if;
 
-drop policy if exists "admin_delete_bookings" on public.bookings cascade;
-create policy "admin_delete_bookings"
-  on public.bookings
-  for delete
-  using (public.is_studio_admin());
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'bookings' and policyname = 'admin_delete_bookings') then
+    create policy "admin_delete_bookings" on public.bookings for delete using (public.is_studio_admin());
+  end if;
+end $$;
 
 -- 4. Reviews table (public live reviews with Realtime)
 create table if not exists public.reviews (
@@ -105,27 +94,20 @@ create table if not exists public.reviews (
 
 alter table public.reviews enable row level security;
 
-drop policy if exists "public_read_reviews" on public.reviews cascade;
-create policy "public_read_reviews"
-  on public.reviews
-  for select
-  using (true);
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reviews' and policyname = 'public_read_reviews') then
+    create policy "public_read_reviews" on public.reviews for select using (true);
+  end if;
 
-drop policy if exists "public_insert_reviews" on public.reviews cascade;
-create policy "public_insert_reviews"
-  on public.reviews
-  for insert
-  with check (
-    char_length(trim(reviewer_name)) between 2 and 80
-    and rating between 1 and 5
-    and char_length(trim(comment)) between 6 and 800
-  );
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reviews' and policyname = 'public_insert_reviews') then
+    create policy "public_insert_reviews" on public.reviews for insert with check (char_length(trim(reviewer_name)) between 2 and 80 and rating between 1 and 5 and char_length(trim(comment)) between 6 and 800);
+  end if;
 
-drop policy if exists "admin_delete_reviews" on public.reviews cascade;
-create policy "admin_delete_reviews"
-  on public.reviews
-  for delete
-  using (public.is_studio_admin());
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'reviews' and policyname = 'admin_delete_reviews') then
+    create policy "admin_delete_reviews" on public.reviews for delete using (public.is_studio_admin());
+  end if;
+end $$;
 
 do $$
 begin
@@ -146,18 +128,16 @@ create table if not exists public.services (
 
 alter table public.services enable row level security;
 
-drop policy if exists "public_read_services" on public.services cascade;
-create policy "public_read_services"
-  on public.services
-  for select
-  using (true);
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'services' and policyname = 'public_read_services') then
+    create policy "public_read_services" on public.services for select using (true);
+  end if;
 
-drop policy if exists "admin_manage_services" on public.services cascade;
-create policy "admin_manage_services"
-  on public.services
-  for all
-  using (public.is_studio_admin())
-  with check (public.is_studio_admin());
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'services' and policyname = 'admin_manage_services') then
+    create policy "admin_manage_services" on public.services for all using (public.is_studio_admin()) with check (public.is_studio_admin());
+  end if;
+end $$;
 
 -- Seed all 100 services
 insert into public.services (id, sort_order, category, name, price, description) values
