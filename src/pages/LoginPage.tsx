@@ -59,9 +59,14 @@ export function LoginPage() {
         }
       }
     } catch (error) {
-      setErrorMsg(
-        error instanceof Error ? error.message : 'Authentication failed. Please try again.'
-      );
+      const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
+      if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('fetch')) {
+        setErrorMsg(
+          'Failed to connect to Supabase. Please make sure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are added in your Vercel Project Settings > Environment Variables and redeploy your app.'
+        );
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setSubmitting(false);
     }
