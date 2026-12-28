@@ -1,6 +1,6 @@
 export const STUDIO = {
   name: 'Panchi Beauty Studio',
-  tagline: 'Bridal & Beauty Studio in Godhra',
+  tagline: 'Hair, Make-Up, Nail Art & Skin Studio in Godhra',
   googleRating: 4.3,
   phones: ['8511284869'] as const,
   email: 'panchibridalstudio@gmail.com',
@@ -15,10 +15,10 @@ export const STUDIO = {
   mapsLinkUrl:
     'https://www.google.com/maps/search/?api=1&query=Panchhi+Bridal+Studio+Shala+Pol+Kachhiyawad+Godhra+389001+Gujarat',
   ownerStory:
-    'Founded in the heart of Shala Pol, Kachhiyawad, Godhra, Panchi Beauty Studio is led by passionate bridal artists dedicated to timeless makeup, traditional draping, hair artistry, nail art, and skin care. Every bride and guest is cared for with patience, hygiene, and genuine professional products.',
+    'Founded in the heart of Shala Pol, Kachhiyawad, Godhra, Panchi Beauty Studio is led by passionate makeup artists dedicated to timeless makeup, traditional draping, hair artistry, nail art, and skin care. Every guest is cared for with patience, hygiene, and genuine professional products.',
   heroImage: '/assets/aistudio/11_128359ac.webp',
   images: {
-    bridalEmerald: '/assets/aistudio/1_c731a403.webp',
+    emeraldKundan: '/assets/aistudio/1_c731a403.webp',
     storefront: '/assets/aistudio/2_fa0f4784.webp',
     bunRed: '/assets/aistudio/3_dd894fc2.webp',
     bunWhite: '/assets/aistudio/4_8df0402e.webp',

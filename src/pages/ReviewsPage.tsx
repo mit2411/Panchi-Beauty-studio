@@ -237,7 +237,7 @@ export function ReviewsPage() {
                 className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A]"
               >
                 <option value="">Select category (optional)</option>
-                <option value="Bridal Makeup">Bridal Makeup</option>
+                <option value="Wedding & Party Makeup">Wedding &amp; Party Makeup</option>
                 {SERVICE_CATEGORIES.map((category) => (
                   <option key={category} value={category}>
                     {category}
@@ -260,7 +260,7 @@ export function ReviewsPage() {
                 maxLength={800}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                placeholder="Share your experience with our bridal makeup, hairstyling, facial, or studio team..."
+                placeholder="Share your experience with our makeup, hairstyling, facial, or studio team..."
                 className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A] resize-y"
               />
             </div>

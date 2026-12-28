@@ -5,7 +5,7 @@ import { X } from 'lucide-react';
 import { StudioImage } from '../components/StudioImage';
 import { STUDIO } from '../lib/constants';
 
-type GalleryFilter = 'All' | 'Bridal Makeup' | 'Hairstyles' | 'Haldi & Festive' | 'Studio & Team';
+type GalleryFilter = 'All' | 'Signature Makeup' | 'Hairstyles' | 'Haldi & Festive' | 'Studio & Team';
 
 interface GalleryItem {
   id: string;
@@ -18,41 +18,41 @@ interface GalleryItem {
 
 const GALLERY_ITEMS: GalleryItem[] = [
   {
-    id: 'bridal-emerald',
-    src: STUDIO.images.bridalEmerald,
-    alt: 'Bridal close-up portrait with emerald kundan jewelry and white mogra gajra',
+    id: 'emerald-kundan',
+    src: STUDIO.images.emeraldKundan,
+    alt: 'Royal close-up portrait with emerald kundan jewelry and white mogra gajra',
     title: 'Royal Emerald Kundan Look',
-    category: 'Bridal Makeup',
+    category: 'Signature Makeup',
     caption: 'Bold berry lips, sculpted eyes, and traditional kundan styling.',
   },
   {
     id: 'ivory-outdoor',
     src: STUDIO.images.ivoryOutdoor,
     alt: 'Bride in ivory embroidered lehenga with green emerald jewelry in daylight',
-    title: 'Daylight Ivory Bridal Look',
-    category: 'Bridal Makeup',
-    caption: 'Soft natural daylight HD finish with full bridal mehendi.',
+    title: 'Daylight Ivory Wedding Look',
+    category: 'Signature Makeup',
+    caption: 'Soft natural daylight HD finish with full festive mehendi.',
   },
   {
     id: 'maroon-velvet',
     src: STUDIO.images.maroonVelvet,
-    alt: 'Seated bride in deep maroon velvet lehenga with kaleere and bangles',
-    title: 'Maroon Velvet Wedding Bride',
-    category: 'Bridal Makeup',
-    caption: 'Classic maroon velvet bridal look with gold kaleere and choker.',
+    alt: 'Seated wedding portrait in deep maroon velvet lehenga with kaleere and bangles',
+    title: 'Maroon Velvet Wedding Look',
+    category: 'Signature Makeup',
+    caption: 'Classic maroon velvet wedding look with gold kaleere and choker.',
   },
   {
     id: 'bun-red',
     src: STUDIO.images.bunRed,
-    alt: 'Traditional bridal bun hairstyle decorated with red flowers and kundan brooch',
-    title: 'Celosia & Kundan Bridal Bun',
+    alt: 'Traditional bun hairstyle decorated with red flowers and kundan brooch',
+    title: 'Celosia & Kundan Floral Bun',
     category: 'Hairstyles',
     caption: 'Structured low bun accented with deep crimson blooms and chandbali pin.',
   },
   {
     id: 'bun-white',
     src: STUDIO.images.bunWhite,
-    alt: 'Bridal updo hair bun with white baby breath and red roses',
+    alt: 'Traditional updo hair bun with white baby breath and red roses',
     title: 'Rose & Baby’s Breath Updo',
     category: 'Hairstyles',
     caption: 'Fresh red roses framed by delicate white gypsophila.',
@@ -68,7 +68,7 @@ const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'haldi-bride',
     src: STUDIO.images.haldiBride,
-    alt: 'Bride seated during haldi and mehendi in yellow outfit with floral jewelry',
+    alt: 'Guest seated during haldi and mehendi in yellow outfit with floral jewelry',
     title: 'Haldi & Mehendi Glow',
     category: 'Haldi & Festive',
     caption: 'Fresh dewy makeup matched with handcrafted pink and lavender floral jewelry.',
@@ -76,7 +76,7 @@ const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'yellow-jacket',
     src: STUDIO.images.yellowJacket,
-    alt: 'Guest or bride wearing embroidered yellow jacket lehenga seated on sofa',
+    alt: 'Guest wearing embroidered yellow jacket lehenga seated on sofa',
     title: 'Festive Mustard Jacket Look',
     category: 'Haldi & Festive',
     caption: 'Soft glam party makeup paired with voluminous half-tied curls.',
@@ -84,15 +84,15 @@ const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'green-patola',
     src: STUDIO.images.greenPatola,
-    alt: 'Traditional Gujarati Patola and green silk bridal saree look with gold jewelry',
-    title: 'Gujarati Patola Bridal Draping',
-    category: 'Bridal Makeup',
+    alt: 'Traditional Gujarati Patola and green silk saree look with gold jewelry',
+    title: 'Gujarati Patola Draping',
+    category: 'Signature Makeup',
     caption: 'Authentic Gharchola/Patola saree draping with traditional gold jewellery.',
   },
   {
     id: 'red-twirl',
     src: STUDIO.images.redTwirl,
-    alt: 'Bride twirling in red bandhani lehenga in front of Panchi Beauty Studio backdrop',
+    alt: 'Client twirling in red bandhani lehenga in front of Panchi Beauty Studio backdrop',
     title: 'Bandhani Reception Twirl',
     category: 'Haldi & Festive',
     caption: 'Joyful festive glam captured at Panchi Beauty Studio.',
@@ -100,26 +100,26 @@ const GALLERY_ITEMS: GalleryItem[] = [
   {
     id: 'panetar-collage',
     src: STUDIO.images.panetarCollage,
-    alt: 'White, green and maroon Panetar bridal draping collage at Panchi Beauty Studio',
+    alt: 'White, green and maroon Panetar saree draping collage at Panchi Beauty Studio',
     title: 'Panetar Draping & Close-Up',
-    category: 'Bridal Makeup',
+    category: 'Signature Makeup',
     caption: 'Detailed eye shimmer, nath placement, and crisp Gujarati Panetar pleats.',
   },
   {
     id: 'maroon-floral',
     src: STUDIO.images.maroonFloral,
-    alt: 'Off-shoulder maroon velvet bridal portrait against floral wall',
+    alt: 'Off-shoulder maroon velvet portrait against floral wall',
     title: 'Evening Reception Glam',
-    category: 'Bridal Makeup',
+    category: 'Signature Makeup',
     caption: 'Luminous contour and deep wine lips against our floral studio backdrop.',
   },
   {
     id: 'artist-work',
     src: STUDIO.images.artistWork,
-    alt: 'Panchi Beauty Studio makeup artist applying bridal eye makeup',
-    title: 'Live Bridal Prep',
+    alt: 'Panchi Beauty Studio makeup artist applying eye makeup',
+    title: 'Live Studio Prep',
     category: 'Studio & Team',
-    caption: 'Precision eye makeup artistry during a live bridal session.',
+    caption: 'Precision eye makeup artistry during a live studio makeup session.',
   },
   {
     id: 'studio-storefront',
@@ -133,7 +133,7 @@ const GALLERY_ITEMS: GalleryItem[] = [
 
 const FILTERS: GalleryFilter[] = [
   'All',
-  'Bridal Makeup',
+  'Signature Makeup',
   'Hairstyles',
   'Studio & Team',
 ];

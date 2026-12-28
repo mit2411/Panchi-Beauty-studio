@@ -347,7 +347,7 @@ export function BookingPage() {
                   maxLength={600}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Share any special requests, bridal function timing, or preferred stylist notes..."
+                  placeholder="Share any special requests, event timing, or preferred stylist notes..."
                   className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E8DCD9] bg-[#FDFBF8] text-[#261F1E] focus:outline-none focus:border-[#9E4B5A] resize-y"
                 />
               </div>

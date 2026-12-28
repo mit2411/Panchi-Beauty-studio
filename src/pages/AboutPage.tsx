@@ -21,7 +21,7 @@ const PILLARS = [
   {
     icon: Award,
     title: 'Personalised Artistry',
-    text: 'Every bridal look, facial, and haircut begins with understanding your skin tone, hair texture, and personal comfort.',
+    text: 'Every makeup look, facial, and haircut begins with understanding your skin tone, hair texture, and personal comfort.',
   },
   {
     icon: Sparkles,
@@ -36,7 +36,7 @@ const PILLARS = [
   {
     icon: Crown,
     title: 'Complete Family Studio',
-    text: 'Bridal makeup, pre-wedding facials, nail extensions, mom & daughter haircuts, and dedicated men’s grooming under one roof.',
+    text: 'Wedding & party makeup, pre-wedding facials, nail extensions, mom & daughter haircuts, and dedicated men’s grooming under one roof.',
   },
 ];
 
@@ -63,7 +63,7 @@ export function AboutPage() {
             About {STUDIO.name}
           </h1>
           <p className="text-sm sm:text-base text-[#655553] max-w-2xl leading-relaxed">
-            {STUDIO.tagline}. Real bridal artistry, hair care, nail art, and skincare rooted
+            {STUDIO.tagline}. Timeless makeup artistry, hair care, nail art, and skincare rooted
             in warm Godhra hospitality.
           </p>
         </motion.div>
@@ -100,7 +100,7 @@ export function AboutPage() {
                 src={STUDIO.images.redTwirl}
                 alt="Bride in red bandhani lehenga inside Panchi Beauty Studio"
                 className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.02]"
-                fallbackLabel="Bridal Portfolio"
+                fallbackLabel="Studio Portfolio"
               />
             </div>
           </motion.div>
@@ -123,8 +123,8 @@ export function AboutPage() {
             </p>
             <p className="text-sm sm:text-base text-[#655553] leading-relaxed">
               Located in Shala Pol, Kachhiyawad, our studio brings together{' '}
-              {SERVICES.length} carefully curated treatments spanning bridal makeup, Gujarati
-              Panetar &amp; Patola draping, floral bridal hairstyles, nail art, L&apos;Oreal
+              {SERVICES.length} carefully curated treatments spanning wedding &amp; party makeup, Gujarati
+              Panetar &amp; Patola draping, floral hairstyles, nail art, L&apos;Oreal
               hair services, manicure and pedicure spas, body polishing, and men&apos;s
               grooming.
             </p>

@@ -60,13 +60,13 @@ function getReply(raw: string): { text: string; link?: { to: string; label: stri
 
   if (/(contact|phone|call|number|whatsapp|email|mail)/.test(q)) {
     return {
-      text: `Call us on ${STUDIO.phones.join(', ')}, or email ${STUDIO.email}. We are happy to assist with bridal consultations and bookings.`,
+      text: `Call us on ${STUDIO.phones.join(', ')}, or email ${STUDIO.email}. We are happy to assist with wedding consultations and bookings.`,
     };
   }
 
-  if (/(bridal|makeup|party|hd|glam)/.test(q)) {
+  if (/(wedding|makeup|party|hd|glam)/.test(q)) {
     return {
-      text: `Makeup services start at ₹1,600 onwards for Party Makeup, ₹2,500 onwards for HD Finish Make Up, and ₹3,000 onwards for Luxe Glam-Up Make Up. For full bridal packages, please call us directly.`,
+      text: `Makeup services start at ₹1,600 onwards for Party Makeup, ₹2,500 onwards for HD Finish Make Up, and ₹3,000 onwards for Luxe Glam-Up Make Up. For full wedding packages, please call us directly.`,
       link: { to: '/services', label: 'Explore makeup menu' },
     };
   }

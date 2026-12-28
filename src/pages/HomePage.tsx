@@ -21,38 +21,38 @@ import { isSupabaseConfigured } from '../lib/supabase';
 
 const GALLERY_PREVIEW = [
   {
-    src: STUDIO.images.bridalEmerald,
-    alt: 'Bridal emerald and kundan makeup look at Panchi Beauty Studio',
-    title: 'Signature Bridal Makeup',
-    category: 'Bridal',
+    src: STUDIO.images.emeraldKundan,
+    alt: 'Royal emerald and kundan makeup look at Panchi Beauty Studio',
+    title: 'Signature Royal Makeup',
+    category: 'Makeup',
   },
   {
     src: STUDIO.images.bunRed,
-    alt: 'Traditional bridal bun with red flowers and kundan hair brooch',
-    title: 'Bridal Floral Updo',
+    alt: 'Traditional bun with red flowers and kundan hair brooch',
+    title: 'Floral Kundan Updo',
     category: 'Hairstyles',
   },
   {
     src: STUDIO.images.greenPatola,
-    alt: 'Gujarati Patola and green silk bridal saree look with gold jewelry',
+    alt: 'Gujarati Patola and green silk saree look with gold jewelry',
     title: 'Gujarati Patola Draping',
-    category: 'Bridal',
+    category: 'Draping',
   },
   {
     src: STUDIO.images.artistWork,
-    alt: 'Panchi Beauty Studio makeup artist working on bridal eye makeup',
+    alt: 'Panchi Beauty Studio makeup artist working on eye makeup',
     title: 'Behind The Chair',
     category: 'Team',
   },
   {
     src: STUDIO.images.maroonVelvet,
-    alt: 'Royal maroon velvet bridal lehenga portrait with bangles and kaleere',
-    title: 'Royal Velvet Bride',
-    category: 'Bridal',
+    alt: 'Royal maroon velvet lehenga portrait with bangles and kaleere',
+    title: 'Royal Velvet Look',
+    category: 'Makeup',
   },
   {
     src: STUDIO.images.floralWaves,
-    alt: 'Long wavy bridal hairstyle with cascading flowers and baby breath',
+    alt: 'Long wavy hairstyle with cascading flowers and baby breath',
     title: 'Cascading Floral Waves',
     category: 'Hairstyles',
   },
@@ -63,7 +63,7 @@ const WHY_CHOOSE_US = [
     icon: Award,
     title: 'Expert Staff',
     description:
-      'Experienced bridal artists and stylists dedicated to flattering undertones and calm, unhurried care.',
+      'Experienced makeup artists and stylists dedicated to flattering undertones and calm, unhurried care.',
   },
   {
     icon: Sparkles,
@@ -79,9 +79,9 @@ const WHY_CHOOSE_US = [
   },
   {
     icon: Crown,
-    title: 'Bridal Specialists',
+    title: 'Wedding & Glam Specialists',
     description:
-      'Wedding-day glam, Panetar draping, floral hairstyles, nail art, pre-bridal facials, and family looks.',
+      'Wedding-day glam, Panetar draping, floral hairstyles, nail art, pre-wedding facials, and family looks.',
   },
 ];
 
@@ -131,11 +131,11 @@ export function HomePage() {
             </div>
 
             <h1 className="font-serif text-[clamp(2.35rem,4.5vw,4.1rem)] font-semibold leading-[1.1] tracking-tight text-[#261F1E] mb-5">
-              Real bridal artistry crafted with grace in Godhra.
+              Timeless beauty artistry crafted with grace in Godhra.
             </h1>
 
             <p className="text-base text-[#524543] leading-relaxed mb-8 max-w-xl">
-              From HD bridal makeup and Panetar draping to Korean glass-skin facials, L&apos;Oreal
+              From HD wedding makeup and Panetar draping to Korean glass-skin facials, L&apos;Oreal
               hair care, nail art, and men&apos;s grooming — explore all {SERVICES.length} services
               with transparent pricing at {STUDIO.name}.
             </p>
@@ -199,7 +199,7 @@ export function HomePage() {
             <div className="rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3] aspect-[4/3]">
               <StudioImage
                 src={STUDIO.images.artistWork}
-                alt="Makeup artist applying bridal eye makeup at Panchi Beauty Studio"
+                alt="Makeup artist applying eye makeup at Panchi Beauty Studio"
                 className="w-full h-full object-cover object-top transition-transform duration-500 hover:scale-[1.02]"
                 fallbackLabel="Panchi Beauty Studio Team"
               />
@@ -486,7 +486,7 @@ export function HomePage() {
                   Be the first to post a review
                 </h3>
                 <p className="text-sm text-[#655553] max-w-md mb-5">
-                  Visited {STUDIO.name} recently? Share your thoughts on our bridal
+                  Visited {STUDIO.name} recently? Share your thoughts on our signature
                   makeup, hair styling, or skin treatments — reviews appear live immediately.
                 </p>
                 <Link

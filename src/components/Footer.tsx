@@ -12,7 +12,7 @@ export function Footer() {
             {STUDIO.name}
           </h2>
           <p className="text-sm text-[#655553] max-w-sm leading-relaxed">
-            {STUDIO.tagline}. Bridal makeup, hair styling, skin therapies, nail art,
+            {STUDIO.tagline}. Wedding &amp; party makeup, hair styling, skin therapies, nail art,
             and men&apos;s grooming in Kachhiyawad, Godhra.
           </p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655553]">

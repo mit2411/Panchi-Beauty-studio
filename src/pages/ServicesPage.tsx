@@ -60,7 +60,7 @@ export function ServicesPage() {
               <p className="text-sm sm:text-base text-[#655553] max-w-2xl leading-relaxed">
                 Explore all {SERVICES.length} services across 8 categories with transparent
                 starting rates. Final pricing may vary slightly by hair length, product choice, or
-                bridal customisation.
+                custom styling.
               </p>
             </div>
             <Link
