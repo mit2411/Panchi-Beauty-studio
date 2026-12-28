@@ -1,97 +1,142 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ImagePlus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { StudioImage } from '../components/StudioImage';
 import { STUDIO } from '../lib/constants';
 
-type GalleryFilter = 'All' | 'Bridal' | 'Makeup' | 'Skin' | 'Hair' | 'Nails' | 'Studio';
+type GalleryFilter = 'All' | 'Bridal Makeup' | 'Hairstyles' | 'Haldi & Festive' | 'Studio & Team';
 
 interface GalleryItem {
   id: string;
-  src?: string;
+  src: string;
   alt: string;
   title: string;
   category: Exclude<GalleryFilter, 'All'>;
   caption: string;
-  isPlaceholder?: boolean;
 }
 
 const GALLERY_ITEMS: GalleryItem[] = [
   {
-    id: 'bridal-portrait',
-    src: STUDIO.images.hero,
-    alt: 'Radiant Indian bride in blush and antique gold lehenga at Panchi Bridal Studio',
-    title: 'Signature Bridal Portrait',
-    category: 'Bridal',
-    caption: 'Soft blush and antique gold bridal styling in natural morning light.',
+    id: 'bridal-emerald',
+    src: STUDIO.images.bridalEmerald,
+    alt: 'Bridal close-up portrait with emerald kundan jewelry and white mogra gajra',
+    title: 'Royal Emerald Kundan Look',
+    category: 'Bridal Makeup',
+    caption: 'Bold berry lips, sculpted eyes, and traditional kundan styling.',
   },
   {
-    id: 'makeup-vanity',
-    src: STUDIO.images.makeup,
-    alt: 'Bridal makeup vanity with rose-gold brushes and blush palette',
-    title: 'Bridal Vanity & Brushes',
-    category: 'Makeup',
-    caption: 'Curated HD and glam cosmetics arranged for wedding-day prep.',
+    id: 'ivory-outdoor',
+    src: STUDIO.images.ivoryOutdoor,
+    alt: 'Bride in ivory embroidered lehenga with green emerald jewelry in daylight',
+    title: 'Daylight Ivory Bridal Look',
+    category: 'Bridal Makeup',
+    caption: 'Soft natural daylight HD finish with full bridal mehendi.',
   },
   {
-    id: 'skin-ritual',
-    src: STUDIO.images.facial,
-    alt: 'Botanical serum dropper, rose quartz roller, and cream facial mask',
-    title: 'Glass-Skin Facial Ritual',
-    category: 'Skin',
-    caption: 'Soothing botanical serums and rose quartz massage for radiant bridal skin.',
+    id: 'maroon-velvet',
+    src: STUDIO.images.maroonVelvet,
+    alt: 'Seated bride in deep maroon velvet lehenga with kaleere and bangles',
+    title: 'Maroon Velvet Wedding Bride',
+    category: 'Bridal Makeup',
+    caption: 'Classic maroon velvet bridal look with gold kaleere and choker.',
   },
   {
-    id: 'hair-waves',
-    src: STUDIO.images.hair,
-    alt: 'Soft glossy bridal waves pinned with antique gold and pearl floral accessories',
-    title: 'Pearl & Gold Bridal Waves',
-    category: 'Hair',
-    caption: 'Romantic textured waves finished with delicate floral pins.',
+    id: 'bun-red',
+    src: STUDIO.images.bunRed,
+    alt: 'Traditional bridal bun hairstyle decorated with red flowers and kundan brooch',
+    title: 'Celosia & Kundan Bridal Bun',
+    category: 'Hairstyles',
+    caption: 'Structured low bun accented with deep crimson blooms and chandbali pin.',
   },
   {
-    id: 'nail-art',
-    src: STUDIO.images.nails,
-    alt: 'Sheer blush pink gel manicure with fine gold foil accents',
-    title: 'Blush & Gold Gel Nails',
-    category: 'Nails',
-    caption: 'Minimalist bridal nail extensions and overlays tailored to match your outfit.',
+    id: 'bun-white',
+    src: STUDIO.images.bunWhite,
+    alt: 'Bridal updo hair bun with white baby breath and red roses',
+    title: 'Rose & Baby’s Breath Updo',
+    category: 'Hairstyles',
+    caption: 'Fresh red roses framed by delicate white gypsophila.',
   },
   {
-    id: 'studio-interior',
-    src: STUDIO.images.interior,
-    alt: 'Arched brass mirrors and blush velvet chairs inside Panchi Bridal Studio',
-    title: 'Studio Interior',
-    category: 'Studio',
-    caption: 'Arched brass mirrors and warm blush seating in Kachhiyawad, Godhra.',
+    id: 'floral-waves',
+    src: STUDIO.images.floralWaves,
+    alt: 'Long flowing wavy hairstyle with tiered pink, yellow and purple floral accessories',
+    title: 'Cascading Floral Waves',
+    category: 'Hairstyles',
+    caption: 'Soft curled length finished with layered haldi & mehendi florals.',
   },
   {
-    id: 'slot-bridal-client',
-    alt: 'Reserved gallery frame for real bridal client transformation',
-    title: 'Upcoming Bridal Look',
-    category: 'Bridal',
-    caption: 'Reserved slot for future real-bride studio photography.',
-    isPlaceholder: true,
+    id: 'haldi-bride',
+    src: STUDIO.images.haldiBride,
+    alt: 'Bride seated during haldi and mehendi in yellow outfit with floral jewelry',
+    title: 'Haldi & Mehendi Glow',
+    category: 'Haldi & Festive',
+    caption: 'Fresh dewy makeup matched with handcrafted pink and lavender floral jewelry.',
   },
   {
-    id: 'slot-sangeet',
-    alt: 'Reserved gallery frame for sangeet and party makeup look',
-    title: 'Sangeet & Party Glam',
-    category: 'Makeup',
-    caption: 'Reserved slot for future festive and reception portfolio photos.',
-    isPlaceholder: true,
+    id: 'yellow-jacket',
+    src: STUDIO.images.yellowJacket,
+    alt: 'Guest or bride wearing embroidered yellow jacket lehenga seated on sofa',
+    title: 'Festive Mustard Jacket Look',
+    category: 'Haldi & Festive',
+    caption: 'Soft glam party makeup paired with voluminous half-tied curls.',
   },
   {
-    id: 'slot-mens',
-    alt: 'Reserved gallery frame for hair colouring and keratin showcase',
-    title: 'Hair Colour & Keratin',
-    category: 'Hair',
-    caption: 'Reserved slot for before-and-after hair colour studio showcases.',
-    isPlaceholder: true,
+    id: 'green-patola',
+    src: STUDIO.images.greenPatola,
+    alt: 'Traditional Gujarati Patola and green silk bridal saree look with gold jewelry',
+    title: 'Gujarati Patola Bridal Draping',
+    category: 'Bridal Makeup',
+    caption: 'Authentic Gharchola/Patola saree draping with traditional gold jewellery.',
+  },
+  {
+    id: 'red-twirl',
+    src: STUDIO.images.redTwirl,
+    alt: 'Bride twirling in red bandhani lehenga in front of Panchi Beauty Studio backdrop',
+    title: 'Bandhani Reception Twirl',
+    category: 'Haldi & Festive',
+    caption: 'Joyful festive glam captured at Panchi Beauty Studio.',
+  },
+  {
+    id: 'panetar-collage',
+    src: STUDIO.images.panetarCollage,
+    alt: 'White, green and maroon Panetar bridal draping collage at Panchi Beauty Studio',
+    title: 'Panetar Draping & Close-Up',
+    category: 'Bridal Makeup',
+    caption: 'Detailed eye shimmer, nath placement, and crisp Gujarati Panetar pleats.',
+  },
+  {
+    id: 'maroon-floral',
+    src: STUDIO.images.maroonFloral,
+    alt: 'Off-shoulder maroon velvet bridal portrait against floral wall',
+    title: 'Evening Reception Glam',
+    category: 'Bridal Makeup',
+    caption: 'Luminous contour and deep wine lips against our floral studio backdrop.',
+  },
+  {
+    id: 'artist-work',
+    src: STUDIO.images.artistWork,
+    alt: 'Panchi Beauty Studio makeup artist applying bridal eye makeup',
+    title: 'Live Bridal Prep',
+    category: 'Studio & Team',
+    caption: 'Precision eye makeup artistry during a live bridal session.',
+  },
+  {
+    id: 'studio-storefront',
+    src: STUDIO.images.storefront,
+    alt: 'Panchi Beauty Studio exterior storefront sign in Godhra',
+    title: 'Our Godhra Studio',
+    category: 'Studio & Team',
+    caption: 'Find us at Shala Pol, Kachhiyawad, Godhra — Hair, Make-Up, Nail Art & Skin.',
   },
 ];
 
-const FILTERS: GalleryFilter[] = ['All', 'Bridal', 'Makeup', 'Skin', 'Hair', 'Nails', 'Studio'];
+const FILTERS: GalleryFilter[] = [
+  'All',
+  'Bridal Makeup',
+  'Hairstyles',
+  'Haldi & Festive',
+  'Studio & Team',
+];
 
 export function GalleryPage() {
   const [filter, setFilter] = useState<GalleryFilter>('All');
@@ -107,15 +152,14 @@ export function GalleryPage() {
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16">
           <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-3">
-            Portfolio &amp; Space
+            Real Studio Portfolio
           </p>
           <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#261F1E] mb-3">
-            Studio Gallery
+            Photo Gallery
           </h1>
           <p className="text-sm sm:text-base text-[#655553] max-w-2xl leading-relaxed">
-            A glimpse into the calm interiors, bridal beauty details, skincare rituals, and
-            hair artistry at Panchi Bridal Studio. Additional real-client frames are ready for
-            future studio updates.
+            Real brides, floral hairstyles, Gujarati Panetar &amp; Patola draping, festive
+            makeovers, and behind-the-scenes moments at {STUDIO.name}, Godhra.
           </p>
         </div>
       </section>
@@ -148,55 +192,34 @@ export function GalleryPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7">
-          {visibleItems.map((item) =>
-            item.isPlaceholder ? (
-              <div
-                key={item.id}
-                className="rounded-lg border border-dashed border-[#D8C5C0] bg-[#FBF4F3]/60 overflow-hidden flex flex-col"
-              >
-                <div className="aspect-[4/3] flex flex-col items-center justify-center px-6 text-center">
-                  <ImagePlus className="w-7 h-7 text-[#A68246] mb-3 opacity-80" />
-                  <p className="font-serif text-base font-medium text-[#261F1E] mb-1">
-                    {item.title}
-                  </p>
-                  <p className="text-xs text-[#655553] leading-relaxed">
-                    {item.caption}
-                  </p>
-                </div>
-                <div className="px-4 py-3 border-t border-[#E8DCD9] flex items-center justify-between text-xs text-[#655553]">
-                  <span>{item.category}</span>
-                  <span>Ready for photo</span>
-                </div>
+          {visibleItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setActiveItem(item)}
+              className="group text-left rounded-lg border border-[#E8DCD9] bg-white overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E4B5A]"
+            >
+              <div className="aspect-[4/5] overflow-hidden bg-[#FBF4F3]">
+                <StudioImage
+                  src={item.src}
+                  alt={item.alt}
+                  className="w-full h-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03]"
+                  fallbackLabel={item.title}
+                />
               </div>
-            ) : (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setActiveItem(item)}
-                className="group text-left rounded-lg border border-[#E8DCD9] bg-white overflow-hidden transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9E4B5A]"
-              >
-                <div className="aspect-[4/3] overflow-hidden bg-[#FBF4F3]">
-                  <StudioImage
-                    src={item.src || ''}
-                    alt={item.alt}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                    fallbackLabel={item.title}
-                  />
+              <div className="px-4 py-3.5">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <h2 className="font-serif text-base font-semibold text-[#261F1E]">
+                    {item.title}
+                  </h2>
+                  <span className="text-[11px] text-[#A68246] shrink-0">
+                    {item.category}
+                  </span>
                 </div>
-                <div className="px-4 py-3.5">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <h2 className="font-serif text-base font-semibold text-[#261F1E]">
-                      {item.title}
-                    </h2>
-                    <span className="text-[11px] text-[#A68246] shrink-0">
-                      {item.category}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#655553] leading-relaxed">{item.caption}</p>
-                </div>
-              </button>
-            )
-          )}
+                <p className="text-xs text-[#655553] leading-relaxed">{item.caption}</p>
+              </div>
+            </button>
+          ))}
         </div>
 
         <div className="mt-16 text-center">
@@ -213,7 +236,7 @@ export function GalleryPage() {
       </section>
 
       {/* Lightbox Modal */}
-      {activeItem && activeItem.src && (
+      {activeItem && (
         <div
           role="dialog"
           aria-modal="true"
@@ -233,12 +256,11 @@ export function GalleryPage() {
             >
               <X className="w-4 h-4" />
             </button>
-            <div className="bg-[#1E1716] max-h-[72vh] overflow-hidden flex items-center justify-center">
+            <div className="bg-[#1E1716] max-h-[76vh] overflow-hidden flex items-center justify-center">
               <img
                 src={activeItem.src}
                 alt={activeItem.alt}
-                referrerPolicy="no-referrer"
-                className="w-full max-h-[72vh] object-contain"
+                className="w-full max-h-[76vh] object-contain"
               />
             </div>
             <div className="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">

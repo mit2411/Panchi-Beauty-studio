@@ -1,31 +1,40 @@
 export const STUDIO = {
-  name: 'Panchi Bridal Studio',
+  name: 'Panchi Beauty Studio',
   tagline: 'Bridal & Beauty Studio in Godhra',
-  phones: ['8511284869', '8460206567'] as const,
+  googleRating: 4.3,
+  phones: ['8511284869', '9328428856', '8460206567'] as const,
   email: 'panchibridalstudio@gmail.com',
   address:
-    'Panchhi Bridal Studio 1 423 1, Shala Pol, Kachhiyawad, Godhra, Godhra-389001, Gujarat',
+    'Panchi Beauty Studio, 1 423 1, Shala Pol, Kachhiyawad, Godhra, Godhra-389001, Gujarat',
   timings: 'Open Daily · 10:00 AM – 8:00 PM',
   mapsEmbedUrl:
     'https://www.google.com/maps?q=Panchhi+Bridal+Studio+1+423+1,+Shala+Pol,+Kachhiyawad,+Godhra,+Godhra-389001,+Gujarat&output=embed',
   mapsLinkUrl:
     'https://www.google.com/maps/search/?api=1&query=Panchhi+Bridal+Studio+Shala+Pol+Kachhiyawad+Godhra+389001+Gujarat',
   ownerStory:
-    'Founded in the heart of Kachhiyawad, Godhra, Panchi Bridal Studio was built around a simple belief: every bride and every guest deserves unhurried care, authentic products, and artistry that feels unmistakably like themselves.',
-  heroImage: '/src/assets/images/hero_bridal_studio_1798441659699.jpg',
+    'Founded in the heart of Shala Pol, Kachhiyawad, Godhra, Panchi Beauty Studio is led by passionate bridal artists dedicated to timeless makeup, traditional draping, hair artistry, nail art, and skin care. Every bride and guest is cared for with patience, hygiene, and genuine professional products.',
+  heroImage: '/assets/aistudio/11_128359ac.webp',
   images: {
-    hero: '/src/assets/images/hero_bridal_studio_1798441659699.jpg',
-    makeup: '/src/assets/images/featured_bridal_makeup_1798441660255.jpg',
-    facial: '/src/assets/images/featured_skincare_facial_1798441660052.jpg',
-    hair: '/src/assets/images/featured_hair_styling_1798441660400.jpg',
-    nails: '/src/assets/images/featured_nail_art_1798441661831.jpg',
-    interior: '/src/assets/images/featured_studio_interior_1798441660727.jpg',
+    bridalEmerald: '/assets/aistudio/1_c731a403.webp',
+    storefront: '/assets/aistudio/2_fa0f4784.webp',
+    bunRed: '/assets/aistudio/3_dd894fc2.webp',
+    bunWhite: '/assets/aistudio/4_8df0402e.webp',
+    yellowJacket: '/assets/aistudio/5_4dfdef30.webp',
+    maroonVelvet: '/assets/aistudio/6_95b3cd77.webp',
+    haldiBride: '/assets/aistudio/7_99ed313.webp',
+    artistWork: '/assets/aistudio/9_b8360612.webp',
+    greenPatola: '/assets/aistudio/10_62fcca8a.webp',
+    ivoryOutdoor: '/assets/aistudio/11_128359ac.webp',
+    redTwirl: '/assets/aistudio/12_bfaa36aa.webp',
+    panetarCollage: '/assets/aistudio/13_f489e8bd.webp',
+    floralWaves: '/assets/aistudio/14_a7bee77f.webp',
+    maroonFloral: '/assets/aistudio/15_2cabb6e1.webp',
   },
 } as const;
 
 export const ADMIN_EMAILS: string[] = [
-  'mitpatel241120007@gmail.com',
   'panchibridalstudio@gmail.com',
+  'mitpatel241120007@gmail.com',
   ...(import.meta.env.VITE_ADMIN_EMAIL
     ? [String(import.meta.env.VITE_ADMIN_EMAIL).trim().toLowerCase()]
     : []),

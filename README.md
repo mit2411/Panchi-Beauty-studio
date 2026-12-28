@@ -1,53 +1,50 @@
-# Panchi Bridal Studio
+# Panchi Beauty Studio
 
-**Bridal & Beauty Studio in Godhra**  
-Address: Panchhi Bridal Studio 1 423 1, Shala Pol, Kachhiyawad, Godhra, Godhra-389001, Gujarat  
-Phone: 8511284869, 8460206567  
+**Bridal & Beauty Studio in Godhra · 4.3★ Google Rating**  
+Address: Panchi Beauty Studio, 1 423 1, Shala Pol, Kachhiyawad, Godhra, Godhra-389001, Gujarat  
+Phone: 8511284869 · 9328428856 · 8460206567  
 Email: panchibridalstudio@gmail.com  
 Timings: Open Daily, 10:00 AM – 8:00 PM
 
 ## Routes
-- `/` — Home (hero, about preview, 6 featured services, why choose us, gallery preview, contact & Google Maps)
-- `/services` — All 100 services grouped across 8 categories with live search and category filters
-- `/gallery` — Studio photography gallery with category filters and lightbox preview
-- `/about` — Founder philosophy, studio pillars, timings, and location map
-- `/login` — Sign In / Create Account tabs (Email + Password & Google Sign-In)
-- `/booking` — Protected appointment request form with all 100 services and 30-minute time slots
-- `/my-bookings` — Protected customer bookings history with cancellation option
-- `/admin` — Protected admin dashboard with KPI cards, filters, search, and booking status controls
+- `/` — Home (hero with real studio photos, 4.3★ Google rating, about preview, featured services, why choose us, gallery preview, live reviews preview, contact & Google Maps)
+- `/services` — All 100 services grouped across 8 categories with live search and category filter tabs
+- `/gallery` — 14 real Panchi Beauty Studio photographs with category filters and lightbox preview
+- `/reviews` — Live public reviews page (anyone can write a review and it broadcasts in real time to all visitors)
+- `/about` — Real studio storefront & behind-the-scenes artist story, pillars, timings, and location map
+- `/login` — Supabase Email & Password Sign In / Create Account tabs
+- `/booking` — Protected appointment form saved straight into Supabase `bookings`
+- `/my-bookings` — Protected customer booking history (shows all bookings for the signed-in user)
+- `/admin` — Admin Portal with inline Supabase Email & Password login, KPI summary cards, filters, search, booking status controls, and reviews moderation
 
-## Live Runtime (Firebase Auth & Firestore)
-This workspace app runs on **Vite + React + Tailwind CSS** backed by **Firebase Authentication** and **Cloud Firestore**.
-- Security rules live in `/firestore.rules`.
-- Data schema lives in `/firebase-blueprint.json`.
-- To enable Email & Password login alongside Google Sign-In, open your Firebase Console → **Authentication** → **Sign-in method** → enable **Email/Password**.
-- Admin dashboard access is granted to verified accounts matching `VITE_ADMIN_EMAIL` (`panchibridalstudio@gmail.com` or your configured email) or accounts with a document in `/admins/{uid}`.
-
-## Optional Supabase Migration Reference
-For deploying separately with Supabase PostgreSQL, `/supabase/migration.sql` includes:
-1. `profiles` table (with `role` column for admin access)
-2. `bookings` table with Row Level Security policies
-3. `services` table seeded with all 100 studio services (zero duplicates)
-
-### Supabase Setup Steps
-1. Create a project at [supabase.com](https://supabase.com).
-2. Run `/supabase/migration.sql` in the **SQL Editor**.
-3. Promote your admin account:
+## Supabase Setup (Required)
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor**, paste the entire contents of `/supabase/migration.sql`, and click **Run**.
+   This creates:
+   - `public.profiles` (user roles)
+   - `public.bookings` (with RLS so customers see only their own bookings and admin sees all)
+   - `public.reviews` (public read/insert, admin delete, Supabase Realtime enabled)
+   - `public.services` (seeded with all 100 studio services)
+3. In **Authentication → Providers**, keep **Email** enabled. (Optionally turn off "Confirm email" if you want instant login right after creating a user in Supabase.)
+4. To grant Admin access to your email, create that user in **Authentication → Users** (or sign up on `/login`), then run in **SQL Editor**:
    ```sql
-   update public.profiles set role = 'admin' where email = 'panchibridalstudio@gmail.com';
+   insert into public.profiles (id, email, full_name, role)
+   select id, email, 'Studio Admin', 'admin'
+   from auth.users
+   where email = 'panchibridalstudio@gmail.com'
+   on conflict (id) do update set role = 'admin';
    ```
-4. Configure environment variables (`.env.local` or Vercel project settings):
+5. Copy your **Project URL** and **Anon Key** from **Project Settings → API** and set:
    ```env
-   NEXT_PUBLIC_SUPABASE_URL=
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=
-   ADMIN_EMAIL=panchibridalstudio@gmail.com
+   VITE_SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co
+   VITE_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
    VITE_ADMIN_EMAIL=panchibridalstudio@gmail.com
    ```
 
-## Local Development & Deployment
+## Local Development & Vercel Deploy
 ```bash
 npm install
-npm run dev      # runs locally on port 3000
-npm run build    # production build into dist/
+npm run dev      # port 3000
+npm run build    # outputs to dist/
 ```
-Deploy directly to Vercel using the included `vercel.json` configuration.
+Add the same `VITE_*` variables in your Vercel project settings and deploy using `vercel.json`.

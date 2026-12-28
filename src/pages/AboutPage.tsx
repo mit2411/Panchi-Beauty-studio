@@ -9,6 +9,7 @@ import {
   Phone,
   ShieldCheck,
   Sparkles,
+  Star,
 } from 'lucide-react';
 import { StudioImage } from '../components/StudioImage';
 import { STUDIO } from '../lib/constants';
@@ -33,7 +34,7 @@ const PILLARS = [
   {
     icon: Crown,
     title: 'Complete Family Studio',
-    text: 'Bridal makeup, pre-wedding facials, nail extensions, mom & daughter haircuts, and dedicated men’s grooming under one calm roof.',
+    text: 'Bridal makeup, pre-wedding facials, nail extensions, mom & daughter haircuts, and dedicated men’s grooming under one roof.',
   },
 ];
 
@@ -43,45 +44,74 @@ export function AboutPage() {
       {/* Header */}
       <section className="bg-[#FBF4F3] border-b border-[#E8DCD9]">
         <div className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16">
-          <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-3">
-            Our Story
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-[#655553] mb-3">
+            <span className="uppercase tracking-[0.14em] text-[#A68246]">Our Story</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1 text-[#261F1E] tabular-nums">
+              <Star className="w-3.5 h-3.5 fill-[#A68246] text-[#A68246]" />
+              {STUDIO.googleRating} Google Rating
+            </span>
+          </div>
           <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#261F1E] mb-3">
             About {STUDIO.name}
           </h1>
           <p className="text-sm sm:text-base text-[#655553] max-w-2xl leading-relaxed">
-            {STUDIO.tagline}. Warm hospitality, refined bridal craftsmanship, and transparent
-            pricing for every guest who steps through our doors.
+            {STUDIO.tagline}. Real bridal artistry, hair care, nail art, and skincare rooted
+            in warm Godhra hospitality.
           </p>
         </div>
       </section>
 
-      {/* Owner Story */}
+      {/* Real Artist & Storefront Story */}
       <section className="max-w-7xl mx-auto px-5 sm:px-8 py-16 lg:py-24 border-b border-[#EFE6E3]">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
-          <div className="lg:col-span-6 rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3]">
-            <StudioImage
-              src={STUDIO.images.interior}
-              alt="Inside Panchi Bridal Studio in Godhra"
-              className="w-full h-full min-h-[340px] object-cover"
-              fallbackLabel="Panchi Bridal Studio"
-            />
+          <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
+            <div className="rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3] sm:col-span-2 aspect-[16/10]">
+              <StudioImage
+                src={STUDIO.images.artistWork}
+                alt="Panchi Beauty Studio makeup artist working on a bride"
+                className="w-full h-full object-cover object-top"
+                fallbackLabel="Panchi Beauty Studio Artist"
+              />
+            </div>
+            <div className="rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3] aspect-[4/3]">
+              <StudioImage
+                src={STUDIO.images.storefront}
+                alt="Panchi Beauty Studio storefront sign in Shala Pol, Godhra"
+                className="w-full h-full object-cover object-center"
+                fallbackLabel="Godhra Studio Exterior"
+              />
+            </div>
+            <div className="rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3] aspect-[4/3]">
+              <StudioImage
+                src={STUDIO.images.redTwirl}
+                alt="Bride in red bandhani lehenga inside Panchi Beauty Studio"
+                className="w-full h-full object-cover object-top"
+                fallbackLabel="Bridal Portfolio"
+              />
+            </div>
           </div>
+
           <div className="lg:col-span-6 flex flex-col justify-center space-y-5">
             <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246]">
               Founder Philosophy
             </p>
             <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#261F1E] leading-tight">
-              Beauty that feels effortless, calm, and deeply personal.
+              Beauty that feels effortless, timeless, and deeply personal.
             </h2>
             <p className="text-sm sm:text-base text-[#655553] leading-relaxed">
               {STUDIO.ownerStory}
             </p>
             <p className="text-sm sm:text-base text-[#655553] leading-relaxed">
-              Located in the historic neighbourhood of Shala Pol, Kachhiyawad, our studio brings
-              together {SERVICES.length} carefully curated treatments spanning bridal makeup,
-              classic and Korean skincare, nail artistry, L&apos;Oreal hair care, manicure and
-              pedicure spas, body polishing, and men&apos;s grooming.
+              Located in Shala Pol, Kachhiyawad, our studio brings together{' '}
+              {SERVICES.length} carefully curated treatments spanning bridal makeup, Gujarati
+              Panetar &amp; Patola draping, floral bridal hairstyles, nail art, L&apos;Oreal
+              hair services, manicure and pedicure spas, body polishing, and men&apos;s
+              grooming.
+            </p>
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-[#261F1E] tabular-nums">
+              <Star className="w-4 h-4 fill-[#A68246] text-[#A68246]" />
+              <span>Rated {STUDIO.googleRating} / 5 on Google by our guests</span>
             </p>
             <div className="pt-2 flex flex-wrap gap-3">
               <Link
@@ -92,10 +122,10 @@ export function AboutPage() {
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
-                to="/services"
+                to="/reviews"
                 className="inline-flex items-center px-6 py-3 text-sm font-medium text-[#261F1E] bg-white border border-[#E8DCD9] rounded-md hover:bg-[#FBF4F3] transition-colors"
               >
-                View All Services
+                Read &amp; Write Reviews
               </Link>
             </div>
           </div>
@@ -159,14 +189,15 @@ export function AboutPage() {
                 <Phone className="w-4 h-4 mt-1 text-[#A68246] shrink-0" />
                 <div>
                   <p className="font-medium text-[#261F1E]">Phone</p>
-                  <p className="tabular-nums">
-                    <a href={`tel:+91${STUDIO.phones[0]}`} className="hover:text-[#9E4B5A]">
-                      +91 {STUDIO.phones[0]}
-                    </a>
-                    {' · '}
-                    <a href={`tel:+91${STUDIO.phones[1]}`} className="hover:text-[#9E4B5A]">
-                      +91 {STUDIO.phones[1]}
-                    </a>
+                  <p className="tabular-nums flex flex-wrap gap-x-2">
+                    {STUDIO.phones.map((phone, idx) => (
+                      <span key={phone}>
+                        <a href={`tel:+91${phone}`} className="hover:text-[#9E4B5A]">
+                          +91 {phone}
+                        </a>
+                        {idx < STUDIO.phones.length - 1 && <span aria-hidden="true"> ·</span>}
+                      </span>
+                    ))}
                   </p>
                 </div>
               </div>
@@ -194,7 +225,7 @@ export function AboutPage() {
 
           <div className="lg:col-span-7 min-h-[340px] rounded-xl overflow-hidden border border-[#E8DCD9] bg-[#FBF4F3]">
             <iframe
-              title="Panchi Bridal Studio location"
+              title="Panchi Beauty Studio location"
               src={STUDIO.mapsEmbedUrl}
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"

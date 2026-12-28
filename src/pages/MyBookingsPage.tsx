@@ -20,11 +20,14 @@ export function MyBookingsPage() {
     setLoading(true);
     setErrorMsg('');
     try {
-      const data = await fetchUserBookings(user.uid);
+      const data = await fetchUserBookings(user.id);
       setBookings(data);
     } catch (error) {
-      console.error(error);
-      setErrorMsg('Unable to load your bookings right now. Please refresh to try again.');
+      setErrorMsg(
+        error instanceof Error
+          ? error.message
+          : 'Unable to load your bookings right now.'
+      );
     } finally {
       setLoading(false);
     }
@@ -44,8 +47,7 @@ export function MyBookingsPage() {
         prev.map((item) => (item.id === bookingId ? { ...item, status: 'cancelled' } : item))
       );
       showToast('Appointment cancelled.', 'info');
-    } catch (error) {
-      console.error(error);
+    } catch {
       showToast('Could not cancel appointment. Please try again.', 'error');
     } finally {
       setCancellingId(null);
@@ -63,6 +65,9 @@ export function MyBookingsPage() {
             <h1 className="font-serif text-4xl font-semibold text-[#261F1E]">
               My Bookings
             </h1>
+            {user?.email && (
+              <p className="text-xs text-[#655553] mt-1">{user.email}</p>
+            )}
           </div>
           <Link
             to="/booking"
@@ -99,7 +104,7 @@ export function MyBookingsPage() {
               No appointments yet
             </h2>
             <p className="text-sm text-[#655553] mb-6 max-w-md mx-auto">
-              You haven&apos;t booked a studio visit yet. Explore our 100 services and reserve
+              You haven&apos;t booked a studio visit yet. Explore our services and reserve
               your preferred slot in seconds.
             </p>
             <Link
@@ -119,9 +124,16 @@ export function MyBookingsPage() {
               >
                 <div className="space-y-1.5 flex-1">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655553]">
-                    <span className="text-[#A68246]">{booking.serviceCategory}</span>
-                    <span aria-hidden="true">·</span>
                     <StatusLabel status={booking.status} />
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      Booked{' '}
+                      {new Date(booking.createdAt).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </span>
                   </div>
                   <h2 className="font-serif text-xl font-semibold text-[#261F1E]">
                     {booking.serviceName}
@@ -135,6 +147,7 @@ export function MyBookingsPage() {
                       <Clock className="w-3.5 h-3.5 text-[#A68246]" />
                       {booking.timeSlot}
                     </span>
+                    <span>{booking.phone}</span>
                   </div>
                   {booking.notes && (
                     <p className="text-xs text-[#655553] pt-1">

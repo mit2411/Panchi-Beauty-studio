@@ -1,118 +1,155 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import {
-  User,
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut as firebaseSignOut,
-  updateProfile,
-} from 'firebase/auth';
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { Session, User } from '@supabase/supabase-js';
+import { isSupabaseConfigured, requireSupabase, supabase } from '../lib/supabase';
 import { ADMIN_EMAILS } from '../lib/constants';
 
 interface AuthContextValue {
   user: User | null;
+  session: Session | null;
   authReady: boolean;
   isAdmin: boolean;
+  supabaseReady: boolean;
   signInWithEmail: (email: string, password: string) => Promise<User>;
-  signUpWithEmail: (name: string, email: string, password: string) => Promise<User>;
-  signInWithGoogle: () => Promise<User>;
+  signUpWithEmail: (name: string, email: string, password: string) => Promise<{
+    user: User | null;
+    needsEmailVerification: boolean;
+  }>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function syncUserProfile(currentUser: User) {
+async function fetchProfileRole(userId: string): Promise<string | null> {
+  if (!supabase) return null;
   try {
-    const userRef = doc(db, 'users', currentUser.uid);
-    const snap = await getDoc(userRef);
-    const safeName = (currentUser.displayName || currentUser.email?.split('@')[0] || 'Guest').slice(
-      0,
-      120
-    );
-    const safeEmail = (currentUser.email || 'guest@panchibridalstudio.local').slice(0, 200);
-
-    if (!snap.exists()) {
-      await setDoc(userRef, {
-        uid: currentUser.uid,
-        displayName: safeName,
-        email: safeEmail,
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (err) {
-    // Non-blocking profile sync; booking flows handle strict errors directly
-    console.warn('Profile sync skipped:', err);
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', userId)
+      .maybeSingle();
+    if (error || !data) return null;
+    return String(data.role ?? '');
+  } catch {
+    return null;
   }
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [isAdminDoc, setIsAdminDoc] = useState(false);
+  const [profileRole, setProfileRole] = useState<string | null>(null);
+  const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
-      setUser(nextUser);
-      if (nextUser) {
-        syncUserProfile(nextUser);
-        try {
-          const adminSnap = await getDoc(doc(db, 'admins', nextUser.uid));
-          setIsAdminDoc(adminSnap.exists());
-        } catch {
-          setIsAdminDoc(false);
-        }
-      } else {
-        setIsAdminDoc(false);
-      }
+    if (!supabase) {
       setAuthReady(true);
+      return;
+    }
+
+    let active = true;
+
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!active) return;
+      const nextSession = data.session ?? null;
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+      if (nextSession?.user) {
+        const role = await fetchProfileRole(nextSession.user.id);
+        if (active) setProfileRole(role);
+      } else {
+        setProfileRole(null);
+      }
+      if (active) setAuthReady(true);
     });
-    return unsubscribe;
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession ?? null);
+      setUser(nextSession?.user ?? null);
+      if (nextSession?.user) {
+        const role = await fetchProfileRole(nextSession.user.id);
+        if (active) setProfileRole(role);
+      } else {
+        setProfileRole(null);
+      }
+      if (active) setAuthReady(true);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const isAdmin = useMemo(() => {
     if (!user) return false;
-    if (isAdminDoc) return true;
+    if (profileRole === 'admin') return true;
     const email = user.email?.toLowerCase() ?? '';
-    return Boolean(user.emailVerified && ADMIN_EMAILS.includes(email));
-  }, [user, isAdminDoc]);
+    return ADMIN_EMAILS.includes(email);
+  }, [user, profileRole]);
 
   const signInWithEmail = async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    return cred.user;
+    const client = requireSupabase();
+    const { data, error } = await client.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Invalid email or password.');
+    }
+    return data.user;
   };
 
   const signUpWithEmail = async (name: string, email: string, password: string) => {
-    const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-    const trimmed = name.trim();
-    if (trimmed) {
-      await updateProfile(cred.user, { displayName: trimmed });
-      await cred.user.reload();
+    const client = requireSupabase();
+    const { data, error } = await client.auth.signUp({
+      email: email.trim(),
+      password,
+      options: {
+        data: {
+          full_name: name.trim(),
+        },
+      },
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to create account.');
     }
-    return cred.user;
-  };
-
-  const signInWithGoogle = async () => {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    const cred = await signInWithPopup(auth, provider);
-    return cred.user;
+    if (data.user && data.session) {
+      await client.from('profiles').upsert(
+        {
+          id: data.user.id,
+          email: data.user.email ?? email.trim(),
+          full_name: name.trim(),
+          role: 'customer',
+        },
+        { onConflict: 'id' }
+      );
+    }
+    return {
+      user: data.user ?? null,
+      needsEmailVerification: Boolean(data.user && !data.session),
+    };
   };
 
   const signOut = async () => {
-    await firebaseSignOut(auth);
+    if (!supabase) return;
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      throw new Error(error.message || 'Unable to sign out.');
+    }
+    setProfileRole(null);
   };
 
   const value: AuthContextValue = {
     user,
+    session,
     authReady,
     isAdmin,
+    supabaseReady: isSupabaseConfigured,
     signInWithEmail,
     signUpWithEmail,
-    signInWithGoogle,
     signOut,
   };
 

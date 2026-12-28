@@ -17,19 +17,22 @@ export function BookingPage() {
     if (requested && SERVICES.some((s) => s.id === requested)) {
       return requested;
     }
-    return SERVICES[12].id; // Luxe Glam-Up Make Up for Women
+    return SERVICES[12].id;
   }, [searchParams]);
 
   const groupedServices = useMemo(() => getServicesByCategory(), []);
   const minDate = getTodayISO();
 
-  const [fullName, setFullName] = useState(
-    user?.displayName || user?.email?.split('@')[0] || ''
-  );
+  const defaultName =
+    (user?.user_metadata?.full_name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    '';
+
+  const [fullName, setFullName] = useState(defaultName);
   const [phone, setPhone] = useState('');
   const [serviceId, setServiceId] = useState(initialServiceId);
   const [bookingDate, setBookingDate] = useState(minDate);
-  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[2]); // 11:00 AM
+  const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[2]);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -69,9 +72,8 @@ export function BookingPage() {
 
     setSubmitting(true);
     try {
-      const id = await createBooking({
-        userId: user.uid,
-        userEmail: user.email || 'guest@panchibridalstudio.local',
+      const saved = await createBooking({
+        userId: user.id,
         fullName,
         phone,
         service: selectedService,
@@ -81,20 +83,19 @@ export function BookingPage() {
       });
 
       setConfirmedRef({
-        id,
-        serviceName: selectedService.name,
-        servicePrice: selectedService.price,
-        bookingDate,
-        timeSlot,
+        id: saved.id,
+        serviceName: saved.serviceName,
+        servicePrice: saved.servicePrice,
+        bookingDate: saved.bookingDate,
+        timeSlot: saved.timeSlot,
       });
       setNotes('');
-      showToast('Booking request submitted! Status: pending confirmation.', 'success');
+      showToast('Booking request saved! Status: pending confirmation.', 'success');
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Unable to save booking. Please try again.';
-      setErrorMsg('Could not submit booking. Please check your details and try again.');
+      setErrorMsg(msg);
       showToast('Booking failed. Please try again.', 'error');
-      console.error(msg);
     } finally {
       setSubmitting(false);
     }
@@ -112,7 +113,7 @@ export function BookingPage() {
           </h1>
           <p className="text-sm text-[#655553] max-w-xl">
             Reserve your preferred service and 30-minute time slot between 10:00 AM and 8:00 PM.
-            Our team will confirm your booking promptly.
+            Saved directly to your Supabase account.
           </p>
         </div>
       </section>
@@ -322,7 +323,6 @@ export function BookingPage() {
               </div>
             </form>
 
-            {/* Selection Summary */}
             <aside className="lg:col-span-4 bg-[#FBF4F3] border border-[#E8DCD9] rounded-xl p-6 space-y-5">
               <div>
                 <p className="text-xs font-medium tracking-[0.12em] uppercase text-[#A68246] mb-1">
@@ -360,9 +360,7 @@ export function BookingPage() {
                   <Phone className="w-3.5 h-3.5 text-[#A68246]" />
                   <span>Need help choosing?</span>
                 </p>
-                <p className="tabular-nums">
-                  Call {STUDIO.phones[0]} or {STUDIO.phones[1]}
-                </p>
+                <p className="tabular-nums">Call {STUDIO.phones.join(' · ')}</p>
               </div>
             </aside>
           </div>

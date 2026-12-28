@@ -1,9 +1,10 @@
 -- ============================================================================
--- Panchi Bridal Studio — Supabase PostgreSQL Migration & Seed Script
+-- Panchi Beauty Studio — Supabase PostgreSQL Migration & Seed Script
 -- Includes:
---   1. profiles table (optional RBAC helper for admin access)
+--   1. profiles table (RBAC helper for admin access)
 --   2. bookings table + strict Row Level Security (RLS) policies
---   3. services table + all 100 exact seeded services (no duplicates)
+--   3. reviews table (public live reviews with Supabase Realtime enabled)
+--   4. services table + all 100 exact seeded services (no duplicates)
 -- ============================================================================
 
 create extension if not exists "pgcrypto";
@@ -77,6 +78,13 @@ create policy "select_own_booking"
   for select
   using (auth.uid() = user_id or public.is_studio_admin());
 
+-- Customer can cancel their own pending or confirmed booking
+create policy "customer_cancel_own_booking"
+  on public.bookings
+  for update
+  using (auth.uid() = user_id and status in ('pending', 'confirmed'))
+  with check (auth.uid() = user_id and status = 'cancelled');
+
 -- Admin policies (SELECT + UPDATE + DELETE all bookings)
 create policy "admin_update_bookings"
   on public.bookings
@@ -88,6 +96,45 @@ create policy "admin_delete_bookings"
   on public.bookings
   for delete
   using (public.is_studio_admin());
+
+-- 2b. Public live Reviews table (anyone can read & post; admin can delete)
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  reviewer_name text not null check (char_length(trim(reviewer_name)) between 2 and 80),
+  rating integer not null check (rating between 1 and 5),
+  service_name text not null default '' check (char_length(service_name) <= 120),
+  comment text not null check (char_length(trim(comment)) between 6 and 800),
+  created_at timestamptz not null default now()
+);
+
+alter table public.reviews enable row level security;
+
+create policy "public_read_reviews"
+  on public.reviews
+  for select
+  using (true);
+
+create policy "public_insert_reviews"
+  on public.reviews
+  for insert
+  with check (
+    char_length(trim(reviewer_name)) between 2 and 80
+    and rating between 1 and 5
+    and char_length(trim(comment)) between 6 and 800
+  );
+
+create policy "admin_delete_reviews"
+  on public.reviews
+  for delete
+  using (public.is_studio_admin());
+
+-- Enable live real-time broadcasting for reviews
+do $$
+begin
+  alter publication supabase_realtime add table public.reviews;
+exception when duplicate_object then
+  null;
+end $$;
 
 -- 3. Services table
 create table if not exists public.services (

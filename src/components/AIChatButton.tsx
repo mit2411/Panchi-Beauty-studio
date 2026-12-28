@@ -17,6 +17,7 @@ const QUICK_PROMPTS = [
   'How to book?',
   'Popular prices',
   'Contact numbers',
+  'Reviews & rating',
 ];
 
 function getReply(raw: string): { text: string; link?: { to: string; label: string } } {
@@ -24,34 +25,48 @@ function getReply(raw: string): { text: string; link?: { to: string; label: stri
 
   if (/(time|timing|open|close|hour|when|sunday)/.test(q)) {
     return {
-      text: `Panchi Bridal Studio is open daily from 10:00 AM to 8:00 PM. You can pick any 30-minute appointment slot during these hours.`,
+      text: `${STUDIO.name} is open daily from 10:00 AM to 8:00 PM. You can pick any 30-minute appointment slot during these hours.`,
       link: { to: '/booking', label: 'Choose a time slot' },
+    };
+  }
+
+  if (/(rating|review|star|google|feedback)/.test(q)) {
+    return {
+      text: `${STUDIO.name} holds a ${STUDIO.googleRating}★ Google rating. Anyone can read or post a live review on our Reviews page — new reviews appear instantly for all visitors.`,
+      link: { to: '/reviews', label: 'Open Reviews' },
     };
   }
 
   if (/(address|where|location|map|direction|godhra|shala|kachhiyawad)/.test(q)) {
     return {
-      text: `We are located at: ${STUDIO.address}. You can view the exact Google Map on our Home page.`,
+      text: `We are located at: ${STUDIO.address}. You can view the exact Google Map on our Home and About pages.`,
       link: { to: '/about', label: 'View studio details' },
     };
   }
 
-  if (/(book|appointment|reserve|schedule|slot)/.test(q)) {
+  if (/(book|appointment|reserve|schedule|slot|login|supabase)/.test(q)) {
     return {
-      text: `Booking is simple: sign in with your account, open the Book Appointment page, choose your service, preferred date, and 30-minute slot between 10:00 AM and 8:00 PM. Your request will appear right away under My Bookings.`,
+      text: `Sign in with your email and password on the Sign In page, open Book Appointment, select your service, date, and 30-minute slot (10:00 AM – 8:00 PM). All your bookings are saved in your account under My Bookings.`,
       link: { to: '/booking', label: 'Book an appointment' },
+    };
+  }
+
+  if (/(admin|portal|owner)/.test(q)) {
+    return {
+      text: `The studio Admin Portal is protected by Supabase admin email & password login. Sign in on the Admin Portal page to view all customer bookings, update statuses, and moderate reviews.`,
+      link: { to: '/admin', label: 'Open Admin Portal' },
     };
   }
 
   if (/(contact|phone|call|number|whatsapp|email|mail)/.test(q)) {
     return {
-      text: `Call us on ${STUDIO.phones[0]} or ${STUDIO.phones[1]}, or email ${STUDIO.email}. We are happy to assist with bridal consultations and bookings.`,
+      text: `Call us on ${STUDIO.phones.join(', ')}, or email ${STUDIO.email}. We are happy to assist with bridal consultations and bookings.`,
     };
   }
 
   if (/(bridal|makeup|party|hd|glam)/.test(q)) {
     return {
-      text: `Makeup services start at ₹1,600 onwards for Party Makeup, ₹2,500 onwards for HD Finish Make Up, and ₹3,000 onwards for Luxe Glam-Up Make Up. For full bridal packages, please call us for a personal consultation.`,
+      text: `Makeup services start at ₹1,600 onwards for Party Makeup, ₹2,500 onwards for HD Finish Make Up, and ₹3,000 onwards for Luxe Glam-Up Make Up. For full bridal packages, please call us directly.`,
       link: { to: '/services', label: 'Explore makeup menu' },
     };
   }
@@ -72,7 +87,7 @@ function getReply(raw: string): { text: string; link?: { to: string; label: stri
 
   if (/(facial|skin|glow|korean|o3|casmara|gold)/.test(q)) {
     return {
-      text: `We offer 29 women's facials starting from Hydration Facial & Clean Up (₹350 onwards), Korean Glass Skin Facial (₹2,100 onwards), O3+ Wedding Glow Facial (₹2,000 onwards), up to Soundarya 24K Gold Age-Defying Facial (₹6,000 onwards).`,
+      text: `Women's facials start from Hydration Facial & Clean Up (₹350 onwards), Korean Glass Skin Facial (₹2,100 onwards), O3+ Wedding Glow Facial (₹2,000 onwards), up to Soundarya 24K Gold Age-Defying Facial (₹6,000 onwards).`,
       link: { to: '/services', label: 'See all facials' },
     };
   }
@@ -80,7 +95,7 @@ function getReply(raw: string): { text: string; link?: { to: string; label: stri
   if (/(nail|manicure|pedicure|wax|bleach|dtan|d-tan|price|cost|rate|menu|service)/.test(q)) {
     return {
       text: `We offer ${SERVICES.length} services across 8 categories: Men's Grooming (from ₹100), Makeup (from ₹1,600), Facials (from ₹350), Nails (from ₹100), Manicure & Pedicure (from ₹220), Hair Services (from ₹200), Bleach/D-Tan/Body (from ₹350), and Waxing (from ₹320).`,
-      link: { to: '/services', label: 'Browse all 100 services' },
+      link: { to: '/services', label: 'Browse all services' },
     };
   }
 
@@ -92,7 +107,7 @@ function getReply(raw: string): { text: string; link?: { to: string; label: stri
   }
 
   return {
-    text: `I can help with studio timings, Godhra address, booking steps, service prices (makeup, hair, facials, nails, men's grooming), and contact numbers. Try asking a question or tap one of the quick options above.`,
+    text: `I can help with studio timings, Godhra address, 4.3★ Google rating, live reviews, booking steps, service prices, and contact numbers. Try asking a question or tap a quick option above.`,
   };
 }
 
@@ -103,7 +118,7 @@ export function AIChatButton() {
     {
       id: 1,
       sender: 'bot',
-      text: 'Namaste! Welcome to Panchi Bridal Studio. How can I help you with timings, prices, address, or booking today?',
+      text: `Namaste! Welcome to ${STUDIO.name} (${STUDIO.googleRating}★ on Google). How can I help you with timings, prices, address, reviews, or booking today?`,
     },
   ]);
   const listRef = useRef<HTMLDivElement>(null);
@@ -137,16 +152,16 @@ export function AIChatButton() {
       {open && (
         <div
           role="dialog"
-          aria-label="Studio Help Assistant"
+          aria-label="AI Help Assistant"
           className="mb-3 w-[min(92vw,360px)] rounded-xl border border-[#E8DCD9] bg-white shadow-2xl overflow-hidden flex flex-col"
         >
           <div className="px-4 py-3.5 bg-[#FBF4F3] border-b border-[#E8DCD9] flex items-center justify-between">
             <div>
               <h3 className="font-serif text-base font-semibold text-[#261F1E]">
-                Studio Help
+                AI Help
               </h3>
               <p className="text-[11px] text-[#655553]">
-                FAQ answers · Timings, prices &amp; booking
+                {STUDIO.name} · Timings, prices &amp; booking
               </p>
             </div>
             <button
@@ -231,11 +246,11 @@ export function AIChatButton() {
           type="button"
           onClick={() => setOpen((prev) => !prev)}
           aria-expanded={open}
-          aria-label="Open Studio Help chat"
+          aria-label="Open AI Help chat"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-[#9E4B5A] text-white shadow-lg hover:bg-[#7F3845] transition-colors text-xs font-medium cursor-pointer"
         >
           {open ? <X className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />}
-          <span>{open ? 'Close' : 'Help'}</span>
+          <span>{open ? 'Close' : 'AI Help'}</span>
         </button>
       </div>
     </div>

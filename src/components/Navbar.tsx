@@ -6,7 +6,7 @@ import { useToast } from '../contexts/ToastContext';
 import { STUDIO } from '../lib/constants';
 
 export function Navbar() {
-  const { user, isAdmin, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -25,9 +25,9 @@ export function Navbar() {
   const navLinks = [
     { to: '/services', label: 'Services' },
     { to: '/gallery', label: 'Gallery' },
+    { to: '/reviews', label: 'Reviews' },
     { to: '/about', label: 'About' },
     { to: '/my-bookings', label: 'My Bookings' },
-    ...(isAdmin ? [{ to: '/admin', label: 'Admin' }] : []),
   ];
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -49,7 +49,7 @@ export function Navbar() {
           {STUDIO.name}
         </Link>
 
-        {/* Zone 2: 4–5 clean single-line text links */}
+        {/* Zone 2: 5 clean single-line text links */}
         <nav className="hidden md:flex items-center gap-7" aria-label="Main navigation">
           {navLinks.map((item) => (
             <NavLink key={item.to} to={item.to} className={linkClass}>
@@ -111,6 +111,13 @@ export function Navbar() {
                 {item.label}
               </NavLink>
             ))}
+            <NavLink
+              to="/admin"
+              onClick={() => setMobileOpen(false)}
+              className="py-2.5 text-sm font-medium text-[#655553] border-b border-[#F2E9E6]"
+            >
+              Admin Portal
+            </NavLink>
             <div className="pt-3 flex flex-col gap-2">
               <Link
                 to="/booking"

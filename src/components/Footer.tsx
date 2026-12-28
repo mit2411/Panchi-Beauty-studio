@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Phone, Mail, MapPin, Instagram, Clock } from 'lucide-react';
+import { Phone, Mail, MapPin, Instagram, Clock, Star } from 'lucide-react';
 import { STUDIO } from '../lib/constants';
 
 export function Footer() {
@@ -12,13 +12,20 @@ export function Footer() {
             {STUDIO.name}
           </h2>
           <p className="text-sm text-[#655553] max-w-sm leading-relaxed">
-            {STUDIO.tagline}. Thoughtful bridal artistry, hair care, skin therapies,
-            nail studio, and men&apos;s grooming in Kachhiyawad, Godhra.
+            {STUDIO.tagline}. Bridal makeup, hair styling, skin therapies, nail art,
+            and men&apos;s grooming in Kachhiyawad, Godhra.
           </p>
-          <p className="inline-flex items-center gap-2 text-xs text-[#655553]">
-            <Clock className="w-3.5 h-3.5 text-[#A68246]" />
-            <span>{STUDIO.timings}</span>
-          </p>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655553]">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[#261F1E] tabular-nums">
+              <Star className="w-3.5 h-3.5 fill-[#A68246] text-[#A68246]" />
+              {STUDIO.googleRating} Google Rating
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#A68246]" />
+              {STUDIO.timings}
+            </span>
+          </div>
         </div>
 
         {/* Quick links */}
@@ -34,12 +41,17 @@ export function Footer() {
             </li>
             <li>
               <Link to="/services" className="hover:text-[#9E4B5A] transition-colors">
-                All 100 Services
+                All Services &amp; Prices
               </Link>
             </li>
             <li>
               <Link to="/gallery" className="hover:text-[#9E4B5A] transition-colors">
-                Gallery
+                Photo Gallery
+              </Link>
+            </li>
+            <li>
+              <Link to="/reviews" className="hover:text-[#9E4B5A] transition-colors">
+                Customer Reviews
               </Link>
             </li>
             <li>
@@ -53,8 +65,8 @@ export function Footer() {
               </Link>
             </li>
             <li>
-              <Link to="/my-bookings" className="hover:text-[#9E4B5A] transition-colors">
-                My Bookings
+              <Link to="/admin" className="hover:text-[#9E4B5A] transition-colors">
+                Admin Portal
               </Link>
             </li>
           </ul>
@@ -77,7 +89,7 @@ export function Footer() {
                     >
                       +91 {phone}
                     </a>
-                    {idx === 0 && <span aria-hidden="true"> ·</span>}
+                    {idx < STUDIO.phones.length - 1 && <span aria-hidden="true"> ·</span>}
                   </span>
                 ))}
               </div>
@@ -101,7 +113,7 @@ export function Footer() {
                 className="inline-flex items-center gap-2 text-xs font-medium text-[#9E4B5A] hover:text-[#7F3845] transition-colors"
               >
                 <Instagram className="w-3.5 h-3.5" />
-                <span>@panchibridalstudio · Follow updates</span>
+                <span>@panchibeautystudio · Godhra</span>
               </a>
             </li>
           </ul>
