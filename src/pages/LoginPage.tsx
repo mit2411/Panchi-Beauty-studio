@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { STUDIO } from '../lib/constants';
+import { isSupabaseConfigured } from '../lib/supabase';
 
 type AuthTab = 'login' | 'signup';
 
@@ -20,6 +21,7 @@ export function LoginPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [anonKeyInput, setAnonKeyInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
@@ -62,7 +64,7 @@ export function LoginPage() {
       const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
       if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('fetch')) {
         setErrorMsg(
-          'Failed to connect to Supabase. Please make sure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are added in your Vercel Project Settings > Environment Variables and redeploy your app.'
+          'Failed to connect to Supabase. Please paste your Supabase Anon Key below or check your Vercel Environment Variables.'
         );
       } else {
         setErrorMsg(msg);
@@ -99,6 +101,43 @@ export function LoginPage() {
               bookings.
             </p>
           </div>
+
+          {!isSupabaseConfigured && (
+            <div className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] p-4 text-xs text-[#7F3845] space-y-3">
+              <p className="font-semibold text-sm">Connect Supabase Anon Key</p>
+              <p className="leading-relaxed">
+                Paste your Supabase public anon key below to connect instantly on Vercel:
+              </p>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!anonKeyInput.trim()) {
+                    setErrorMsg('Please enter your Supabase anon key.');
+                    return;
+                  }
+                  localStorage.setItem('supabase_url', 'https://bxqfftpjnbbqghvkku.supabase.co');
+                  localStorage.setItem('supabase_anon_key', anonKeyInput.trim());
+                  window.location.reload();
+                }}
+                className="space-y-2.5"
+              >
+                <input
+                  type="password"
+                  placeholder="Paste anon public key (eyJ...)"
+                  value={anonKeyInput}
+                  onChange={(e) => setAnonKeyInput(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded border border-[#E6C5CB] bg-white text-[#261F1E]"
+                  required
+                />
+                <button
+                  type="submit"
+                  className="w-full py-2 bg-[#7F3845] text-white rounded font-medium text-xs hover:bg-[#652d37] transition-colors cursor-pointer"
+                >
+                  Save &amp; Connect Supabase
+                </button>
+              </form>
+            </div>
+          )}
 
           {/* Toggle tabs */}
           <div

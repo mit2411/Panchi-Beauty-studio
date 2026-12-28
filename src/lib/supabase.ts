@@ -14,14 +14,14 @@ const getEnvConfig = () => {
   const key =
     (typeof window !== 'undefined' ? localStorage.getItem('supabase_anon_key') : '') ||
     import.meta.env.VITE_SUPABASE_ANON_KEY ||
-    'public-anon-key';
+    '';
   return { url, key: key.trim() };
 };
 
 const { url: supabaseUrl, key: supabaseAnonKey } = getEnvConfig();
 
 export const isSupabaseConfigured = Boolean(
-  supabaseUrl && /^https?:\/\//i.test(supabaseUrl)
+  supabaseUrl && supabaseAnonKey && supabaseAnonKey !== 'public-anon-key'
 );
 
 export const supabase: SupabaseClient = createClient(
@@ -37,5 +37,10 @@ export const supabase: SupabaseClient = createClient(
 );
 
 export function requireSupabase(): SupabaseClient {
+  if (!supabaseAnonKey || supabaseAnonKey === 'public-anon-key') {
+    throw new Error(
+      'Supabase Anon Key is missing. Please paste your Supabase Anon Key below.'
+    );
+  }
   return supabase;
 }
