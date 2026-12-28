@@ -109,11 +109,13 @@ export function Footer() {
             </li>
             <li className="pt-1">
               <a
-                href={`mailto:${STUDIO.email}?subject=Instagram%20Inquiry`}
+                href={STUDIO.instagramUrl}
+                target="_blank"
+                rel="noreferrer"
                 className="inline-flex items-center gap-2 text-xs font-medium text-[#9E4B5A] hover:text-[#7F3845] transition-colors"
               >
                 <Instagram className="w-3.5 h-3.5" />
-                <span>@panchibeautystudio · Godhra</span>
+                <span>{STUDIO.instagramHandle} · Instagram</span>
               </a>
             </li>
           </ul>

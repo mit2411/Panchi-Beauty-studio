@@ -4,6 +4,7 @@ import {
   Award,
   Clock,
   Crown,
+  Instagram,
   Mail,
   MapPin,
   Phone,
@@ -218,6 +219,20 @@ export function AboutPage() {
                 <div>
                   <p className="font-medium text-[#261F1E]">Address</p>
                   <p className="leading-relaxed">{STUDIO.address}</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <Instagram className="w-4 h-4 mt-1 text-[#A68246] shrink-0" />
+                <div>
+                  <p className="font-medium text-[#261F1E]">Instagram</p>
+                  <a
+                    href={STUDIO.instagramUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-[#9E4B5A] hover:text-[#7F3845] underline underline-offset-2"
+                  >
+                    {STUDIO.instagramHandle}
+                  </a>
                 </div>
               </div>
             </div>
