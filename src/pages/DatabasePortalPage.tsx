@@ -1,10 +1,9 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { FormEvent, useCallback, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Database,
   Lock,
-  LogOut,
   RefreshCw,
   Search,
   X,
@@ -27,26 +26,18 @@ import {
   Check,
   ShieldCheck,
 } from 'lucide-react';
-import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   BookingRecord,
   BookingSourceTable,
   ProfileRecord,
-  fetchAllBookings,
-  fetchAllProfiles,
-  fetchLiveServices,
   formatBookingCode,
   normalizeBookingQueryCode,
-  sendBookingConfirmationEmail,
-  updateBookingStatus,
 } from '../lib/bookings';
 import { extractOutstationDetails } from '../lib/outstation';
-import { ReviewRecord, deleteReview, fetchReviews } from '../lib/reviews';
+import { ReviewRecord } from '../lib/reviews';
 import { SERVICES, StudioService } from '../lib/services';
-import { createEphemeralClient } from '../lib/supabase';
 import {
-  ADMIN_EMAILS,
   BookingStatus,
   STUDIO,
   formatINR,
@@ -58,17 +49,19 @@ type DbTab = 'active' | 'completed' | 'all' | 'profiles' | 'services' | 'reviews
 
 const STATUS_OPTIONS: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
 
-export function DatabasePortalPage() {
-  const { user, session, authReady, isAdmin, signInWithEmail, signOut } = useAuth();
-  const { showToast } = useToast();
-  const navigate = useNavigate();
+interface VaultDataPayload {
+  bookings: BookingRecord[];
+  profiles: ProfileRecord[];
+  services: StudioService[];
+  reviews: ReviewRecord[];
+}
 
-  // Strictly locked every time /database is opened until Owner's Supabase password is entered
-  const [vaultUnlocked, setVaultUnlocked] = useState(false);
-  const [ownerEmail, setOwnerEmail] = useState(
-    () => (user?.email && isAdmin ? user.email : ADMIN_EMAILS[0] || STUDIO.email)
-  );
-  const [supabasePassword, setSupabasePassword] = useState('');
+export function DatabasePortalPage() {
+  const { showToast } = useToast();
+
+  // Strictly locked every time /database is opened until Database URL password is entered (NO email field)
+  const [vaultToken, setVaultToken] = useState<string | null>(null);
+  const [dbPassword, setDbPassword] = useState('');
   const [showPass, setShowPass] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState('');
@@ -96,33 +89,46 @@ export function DatabasePortalPage() {
   const [inspectedBooking, setInspectedBooking] = useState<BookingRecord | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user?.email && isAdmin) {
-      setOwnerEmail(user.email);
+  const applyVaultData = useCallback((data: VaultDataPayload) => {
+    setBookings(data.bookings || []);
+    setProfiles(data.profiles || []);
+    setReviews(data.reviews || []);
+    if (data.services && data.services.length > 0) {
+      setServices(data.services);
+      setServicesFromDb(true);
+    } else {
+      setServices(SERVICES);
+      setServicesFromDb(false);
     }
-  }, [user, isAdmin]);
+  }, []);
 
   const loadDatabase = useCallback(async () => {
-    if (!vaultUnlocked || !user || !isAdmin) return;
+    if (!vaultToken) return;
     setLoading(true);
     setErrorMsg('');
     try {
-      const [allBookings, allProfiles, allReviews, dbServices] = await Promise.all([
-        fetchAllBookings(),
-        fetchAllProfiles(),
-        fetchReviews(300),
-        fetchLiveServices(),
-      ]);
-      setBookings(allBookings);
-      setProfiles(allProfiles);
-      setReviews(allReviews);
-      if (dbServices && dbServices.length > 0) {
-        setServices(dbServices);
-        setServicesFromDb(true);
-      } else {
-        setServices(SERVICES);
-        setServicesFromDb(false);
+      const resp = await fetch('/api/database-portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${vaultToken}`,
+        },
+        body: JSON.stringify({ action: 'list' }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        data?: VaultDataPayload;
+        error?: string;
+      };
+      if (resp.status === 401) {
+        setVaultToken(null);
+        setUnlockError('Vault session expired. Re-enter your Database password.');
+        return;
       }
+      if (!resp.ok || !json.data) {
+        throw new Error(json.error || 'Unable to fetch Supabase database tables.');
+      }
+      applyVaultData(json.data);
     } catch (error) {
       setErrorMsg(
         error instanceof Error ? error.message : 'Unable to fetch Supabase database tables.'
@@ -130,70 +136,47 @@ export function DatabasePortalPage() {
     } finally {
       setLoading(false);
     }
-  }, [vaultUnlocked, user, isAdmin]);
-
-  useEffect(() => {
-    if (authReady && vaultUnlocked && user && isAdmin) {
-      loadDatabase();
-    }
-  }, [authReady, vaultUnlocked, user, isAdmin, loadDatabase]);
+  }, [applyVaultData, vaultToken]);
 
   const handleUnlockDatabase = async (e: FormEvent) => {
     e.preventDefault();
     setUnlockError('');
 
-    const cleanEmail = ownerEmail.trim().toLowerCase();
-    if (!cleanEmail) {
-      setUnlockError('Please enter your Owner Supabase Email ID.');
-      return;
-    }
-    if (!supabasePassword) {
-      setUnlockError('Please enter your Supabase account password.');
+    if (!dbPassword) {
+      setUnlockError('Please enter your Supabase Database password.');
       return;
     }
 
     setUnlocking(true);
     try {
-      // Directly verify Owner's Supabase password against Supabase Auth
-      const verifier = createEphemeralClient();
-      const { data: verifiedData, error: verifyErr } = await verifier.auth.signInWithPassword({
-        email: cleanEmail,
-        password: supabasePassword,
+      const resp = await fetch('/api/database-portal', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'unlock',
+          password: dbPassword,
+        }),
       });
+      const json = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        token?: string;
+        data?: VaultDataPayload;
+        error?: string;
+      };
 
-      if (verifyErr || !verifiedData.user) {
-        throw new Error(verifyErr?.message || 'Incorrect Supabase password for this Owner account.');
+      if (!resp.ok || !json.ok || !json.token || !json.data) {
+        throw new Error(
+          json.error || 'Incorrect Database password or server database connection failed.'
+        );
       }
 
-      // Confirm Owner permission (email allowlist OR role='admin' in profiles)
-      let ownerVerified = ADMIN_EMAILS.includes(cleanEmail);
-      if (!ownerVerified) {
-        const { data: prof } = await verifier
-          .from('profiles')
-          .select('role')
-          .eq('id', verifiedData.user.id)
-          .maybeSingle();
-        if (prof && (prof as { role?: string }).role === 'admin') {
-          ownerVerified = true;
-        }
-      }
-      await verifier.auth.signOut().catch(() => {});
-
-      if (!ownerVerified) {
-        throw new Error('Access denied: Only the Studio Owner Supabase account can unlock this Database Portal.');
-      }
-
-      // Ensure active session is signed in as Owner so RLS permits reading all Supabase tables
-      if (!user || user.email?.toLowerCase() !== cleanEmail) {
-        await signInWithEmail(cleanEmail, supabasePassword);
-      }
-
-      setSupabasePassword('');
-      setVaultUnlocked(true);
+      setDbPassword('');
+      applyVaultData(json.data);
+      setVaultToken(json.token);
       showToast('Database Portal unlocked!', 'success');
     } catch (error) {
       setUnlockError(
-        error instanceof Error ? error.message : 'Unable to verify Supabase password.'
+        error instanceof Error ? error.message : 'Unable to verify Database password.'
       );
     } finally {
       setUnlocking(false);
@@ -201,17 +184,13 @@ export function DatabasePortalPage() {
   };
 
   const handleLockVault = () => {
-    setVaultUnlocked(false);
-    setSupabasePassword('');
+    setVaultToken(null);
+    setDbPassword('');
+    setBookings([]);
+    setProfiles([]);
+    setReviews([]);
     setInspectedBooking(null);
     showToast('Database Portal locked.', 'info');
-  };
-
-  const handleLogout = async () => {
-    setVaultUnlocked(false);
-    await signOut();
-    showToast('Signed out of Database Portal.', 'info');
-    navigate('/');
   };
 
   const todayISO = getTodayISO();
@@ -344,14 +323,40 @@ export function DatabasePortalPage() {
     nextStatus: BookingStatus,
     sourceTable: BookingSourceTable = 'bookings'
   ) => {
-    const previousBooking = bookings.find((item) => item.id === bookingId);
+    if (!vaultToken) return;
     setUpdatingId(bookingId);
     try {
-      const { confirmedAt, completedAt } = await updateBookingStatus(
-        bookingId,
-        nextStatus,
-        sourceTable
-      );
+      const resp = await fetch('/api/database-portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${vaultToken}`,
+        },
+        body: JSON.stringify({
+          action: 'update_status',
+          bookingId,
+          status: nextStatus,
+          sourceTable,
+        }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        confirmedAt?: string | null;
+        completedAt?: string | null;
+        emailSent?: boolean;
+        emailedTo?: string;
+        error?: string;
+      };
+
+      if (resp.status === 401) {
+        setVaultToken(null);
+        showToast('Vault locked. Please re-enter Database password.', 'error');
+        return;
+      }
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.error || 'Unable to update status.');
+      }
+
       setBookings((prev) =>
         prev.map((item) =>
           item.id === bookingId
@@ -361,8 +366,9 @@ export function DatabasePortalPage() {
                 confirmedAt:
                   nextStatus === 'pending'
                     ? null
-                    : confirmedAt ?? item.confirmedAt,
-                completedAt: nextStatus === 'completed' ? completedAt : null,
+                    : json.confirmedAt ?? item.confirmedAt,
+                completedAt:
+                  nextStatus === 'completed' ? (json.completedAt ?? null) : null,
               }
             : item
         )
@@ -375,31 +381,16 @@ export function DatabasePortalPage() {
               confirmedAt:
                 nextStatus === 'pending'
                   ? null
-                  : confirmedAt ?? prev.confirmedAt,
-              completedAt: nextStatus === 'completed' ? completedAt : null,
+                  : json.confirmedAt ?? prev.confirmedAt,
+              completedAt:
+                nextStatus === 'completed' ? (json.completedAt ?? null) : null,
             }
           : prev
       );
 
-      // Automatically send Owner Confirmed ✓ email if ticking Confirm from pending
-      if (nextStatus === 'confirmed' && previousBooking && previousBooking.status === 'pending') {
-        const targetEmail =
-          previousBooking.customerEmail || profileEmails[previousBooking.userId] || '';
-        if (targetEmail && session?.access_token) {
-          const emailRes = await sendBookingConfirmationEmail({
-            accessToken: session.access_token,
-            booking: { ...previousBooking, status: 'confirmed' },
-            recipientEmail: targetEmail,
-            stage: 'owner_confirmed',
-          });
-          showToast(
-            emailRes.sent
-              ? `Confirmed ✓ & email sent to ${targetEmail}!`
-              : 'Booking ticked Confirmed ✓!',
-            'success'
-          );
-          return;
-        }
+      if (nextStatus === 'confirmed' && json.emailSent && json.emailedTo) {
+        showToast(`Confirmed ✓ & email sent to ${json.emailedTo}!`, 'success');
+        return;
       }
 
       showToast(
@@ -423,18 +414,56 @@ export function DatabasePortalPage() {
   };
 
   const handleSendBookingMail = async (booking: BookingRecord, targetEmail: string) => {
+    if (!vaultToken) return;
     if (!targetEmail) {
       showToast('No email address recorded for this booking.', 'error');
       return;
     }
     setResendingEmailId(booking.id);
     try {
-      const res = await sendBookingConfirmationEmail({
-        accessToken: session?.access_token,
-        booking,
-        recipientEmail: targetEmail,
-        stage: booking.status === 'confirmed' ? 'owner_confirmed' : 'received',
+      const outMeta = booking.outstationMeta;
+      const emailNotes = outMeta
+        ? [
+            '[OUTSTATION MARRIAGE BOOKING]',
+            `Destination City: ${outMeta.destinationCity}${outMeta.approxKm ? ` (~${outMeta.approxKm} km)` : ''}`,
+            `Distance Band: ${outMeta.distanceBand}`,
+            `Venue Address: ${outMeta.venueAddress}`,
+            `Ceremonies: ${outMeta.ceremonies.join(', ')}`,
+            `Total Makeup Looks: ${outMeta.looksCount}`,
+            `Travel & Stay: ${outMeta.travelArrangement}`,
+            `Est. Travel Allowance: ₹${outMeta.travelAllowance.toLocaleString('en-IN')}`,
+            booking.notes ? `Client Note: ${booking.notes}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n')
+        : booking.notes;
+
+      const resp = await fetch('/api/database-portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${vaultToken}`,
+        },
+        body: JSON.stringify({
+          action: 'resend_email',
+          targetEmail,
+          bookingId: booking.id,
+          bookingCode: formatBookingCode(booking.id),
+          customerName: booking.fullName,
+          serviceName: booking.serviceName,
+          servicePrice: booking.servicePrice,
+          bookingDate: booking.bookingDate,
+          timeSlot: booking.timeSlot,
+          phone: booking.phone,
+          notes: emailNotes,
+          stage: booking.status === 'confirmed' ? 'owner_confirmed' : 'received',
+        }),
       });
+      const res = (await resp.json().catch(() => ({}))) as {
+        sent?: boolean;
+        message?: string;
+        error?: string;
+      };
       if (res.sent) {
         showToast(`Confirmation email sent to ${targetEmail}`, 'success');
       } else {
@@ -449,9 +478,18 @@ export function DatabasePortalPage() {
   };
 
   const handleDeleteReview = async (reviewId: string) => {
+    if (!vaultToken) return;
     setDeletingReviewId(reviewId);
     try {
-      await deleteReview(reviewId);
+      const resp = await fetch('/api/database-portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${vaultToken}`,
+        },
+        body: JSON.stringify({ action: 'delete_review', reviewId }),
+      });
+      if (!resp.ok) throw new Error('Unable to delete review');
       setReviews((prev) => prev.filter((r) => r.id !== reviewId));
       showToast('Review deleted.', 'info');
     } catch {
@@ -521,16 +559,8 @@ export function DatabasePortalPage() {
       .catch(() => {});
   };
 
-  if (!authReady) {
-    return (
-      <div className="max-w-4xl mx-auto px-5 sm:px-8 py-24">
-        <div className="h-64 rounded-xl bg-[#F9F1F2] border border-[#E5D5C5] animate-pulse" />
-      </div>
-    );
-  }
-
-  // Vault Password Lock Gate (ALWAYS required — NO Forgot Password option)
-  if (!vaultUnlocked || !user || !isAdmin) {
+  // Strictly Password-Only Vault Lock Gate (NO email field, NO Forgot Password link)
+  if (!vaultToken) {
     return (
       <div className="bg-[#181312] min-h-[85vh] flex items-center justify-center px-5 sm:px-8 py-14 text-[#FAF7F2]">
         <motion.div
@@ -545,14 +575,14 @@ export function DatabasePortalPage() {
             </div>
             <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-[0.16em] uppercase text-[#D9B97D]">
               <Lock className="w-3.5 h-3.5" />
-              <span>Supabase Master Vault</span>
+              <span>Supabase Database Vault</span>
             </p>
             <h1 className="font-serif text-3xl font-semibold text-[#FAF7F2]">
-              Owner Database Portal
+              Database Portal
             </h1>
             <p className="text-xs text-[#CEC2BE] leading-relaxed">
-              Enter your Studio Owner Supabase password to view all bookings, registered users,
-              services, outstation schedules, revenue, and reviews.
+              Enter your project&apos;s Supabase Database URL password to view all bookings,
+              tick Confirm ✓, manage users, services, and reviews.
             </p>
           </div>
 
@@ -568,40 +598,22 @@ export function DatabasePortalPage() {
           <form onSubmit={handleUnlockDatabase} className="space-y-4">
             <div>
               <label
-                htmlFor="db-owner-email"
+                htmlFor="db-database-password"
                 className="block text-xs font-medium text-[#E5D5C5] mb-1.5"
               >
-                Owner Supabase Email
-              </label>
-              <input
-                id="db-owner-email"
-                type="email"
-                required
-                autoComplete="username"
-                value={ownerEmail}
-                onChange={(e) => setOwnerEmail(e.target.value)}
-                placeholder={STUDIO.email}
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#C7A76C]/35 bg-[#181312] text-[#FAF7F2] focus:outline-none focus:border-[#D9B97D]"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="db-supabase-password"
-                className="block text-xs font-medium text-[#E5D5C5] mb-1.5"
-              >
-                Supabase Password
+                Database Password
               </label>
               <div className="relative">
                 <input
-                  id="db-supabase-password"
+                  id="db-database-password"
                   type={showPass ? 'text' : 'password'}
                   required
+                  autoFocus
                   autoComplete="current-password"
-                  value={supabasePassword}
-                  onChange={(e) => setSupabasePassword(e.target.value)}
-                  placeholder="Enter your Supabase password"
-                  className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-md border border-[#C7A76C]/35 bg-[#181312] text-[#FAF7F2] focus:outline-none focus:border-[#D9B97D]"
+                  value={dbPassword}
+                  onChange={(e) => setDbPassword(e.target.value)}
+                  placeholder="Enter your Supabase Database URL password"
+                  className="w-full pl-3.5 pr-10 py-3 text-sm rounded-md border border-[#C7A76C]/35 bg-[#181312] text-[#FAF7F2] focus:outline-none focus:border-[#D9B97D]"
                 />
                 <button
                   type="button"
@@ -619,7 +631,7 @@ export function DatabasePortalPage() {
               disabled={unlocking}
               className="w-full py-2.5 px-5 text-sm font-semibold text-[#181312] bg-[#D9B97D] rounded-md hover:bg-[#C7A76C] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
             >
-              {unlocking ? 'Verifying Supabase Password...' : 'Open Database Portal'}
+              {unlocking ? 'Verifying Database Password...' : 'Open Database Portal'}
             </button>
           </form>
 
@@ -654,7 +666,7 @@ export function DatabasePortalPage() {
                 {STUDIO.name} Database
               </h1>
               <p className="text-xs text-[#CEC2BE] mt-1">
-                Verified Owner: {user.email}
+                Unlocked via Database Password
               </p>
             </div>
           </div>
@@ -683,14 +695,6 @@ export function DatabasePortalPage() {
             >
               <Lock className="w-3.5 h-3.5" />
               <span>Lock Vault</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Logout</span>
             </button>
           </div>
         </div>
