@@ -27,7 +27,14 @@ import {
   formatBookingCode,
   sendBookingConfirmationEmail,
 } from '../lib/bookings';
-import { STUDIO, TIME_SLOTS, formatINR, getTodayISO } from '../lib/constants';
+import {
+  STUDIO,
+  TIME_SLOTS,
+  format12HourTo24Hour,
+  format24HourTo12Hour,
+  formatINR,
+  getTodayISO,
+} from '../lib/constants';
 import { SERVICES, StudioService, getServicesByCategory } from '../lib/services';
 import {
   DISTANCE_TIERS,
@@ -153,6 +160,9 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
     } else {
       nextParams.delete('mode');
       setServiceCategory('All');
+      if (!TIME_SLOTS.includes(timeSlot)) {
+        setTimeSlot(TIME_SLOTS[2]);
+      }
     }
     setSearchParams(nextParams, { replace: true });
   };
@@ -992,21 +1002,44 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                     htmlFor="booking-time"
                     className="block text-xs font-medium text-[#241C1B] mb-1.5"
                   >
-                    {mode === 'outstation' ? 'Artist Reporting / Ready-By Time *' : 'Time Slot *'}
+                    {mode === 'outstation'
+                      ? 'Artist Reporting / Ready-By Time (24/7) *'
+                      : 'Time Slot *'}
                   </label>
-                  <select
-                    id="booking-time"
-                    required
-                    value={timeSlot}
-                    onChange={(e) => setTimeSlot(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] tabular-nums focus:outline-none focus:border-[#8C3949]"
-                  >
-                    {TIME_SLOTS.map((slot) => (
-                      <option key={slot} value={slot}>
-                        {slot}
-                      </option>
-                    ))}
-                  </select>
+                  {mode === 'outstation' ? (
+                    <div className="space-y-1.5">
+                      <input
+                        id="booking-time"
+                        type="time"
+                        required
+                        value={format12HourTo24Hour(timeSlot)}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            setTimeSlot(format24HourTo12Hour(e.target.value));
+                          }
+                        }}
+                        className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] tabular-nums focus:outline-none focus:border-[#8C3949]"
+                      />
+                      <p className="text-[11px] text-[#5F4F4D] tabular-nums">
+                        24/7 available — choose any hour day or night (Selected:{' '}
+                        <strong className="text-[#8C3949]">{timeSlot}</strong>)
+                      </p>
+                    </div>
+                  ) : (
+                    <select
+                      id="booking-time"
+                      required
+                      value={timeSlot}
+                      onChange={(e) => setTimeSlot(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] tabular-nums focus:outline-none focus:border-[#8C3949]"
+                    >
+                      {TIME_SLOTS.map((slot) => (
+                        <option key={slot} value={slot}>
+                          {slot}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </div>
               </div>
 
