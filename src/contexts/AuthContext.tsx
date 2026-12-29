@@ -9,11 +9,15 @@ interface AuthContextValue {
   authReady: boolean;
   isAdmin: boolean;
   supabaseReady: boolean;
+  passwordRecoveryMode: boolean;
+  clearPasswordRecovery: () => void;
   signInWithEmail: (email: string, password: string) => Promise<User>;
   signUpWithEmail: (name: string, email: string, password: string) => Promise<{
     user: User | null;
     needsEmailVerification: boolean;
   }>;
+  resetPasswordForEmail: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -39,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profileRole, setProfileRole] = useState<string | null>(null);
   const [authReady, setAuthReady] = useState(!isSupabaseConfigured);
+  const [passwordRecoveryMode, setPasswordRecoveryMode] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -64,8 +69,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange(async (_event, nextSession) => {
+    } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
       if (!active) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryMode(true);
+      }
       setSession(nextSession ?? null);
       setUser(nextSession?.user ?? null);
       if (nextSession?.user) {
@@ -133,6 +141,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const resetPasswordForEmail = async (email: string) => {
+    const client = requireSupabase();
+    const trimmed = email.trim();
+    if (!trimmed) {
+      throw new Error('Please enter your email address.');
+    }
+    const redirectTo =
+      typeof window !== 'undefined' ? `${window.location.origin}/reset-password` : undefined;
+    const { error } = await client.auth.resetPasswordForEmail(trimmed, {
+      redirectTo,
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to send password reset email.');
+    }
+  };
+
+  const updatePassword = async (newPassword: string) => {
+    const client = requireSupabase();
+    if (newPassword.length < 6) {
+      throw new Error('Password must be at least 6 characters.');
+    }
+    const { error } = await client.auth.updateUser({
+      password: newPassword,
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to update password.');
+    }
+    setPasswordRecoveryMode(false);
+  };
+
+  const clearPasswordRecovery = () => setPasswordRecoveryMode(false);
+
   const signOut = async () => {
     if (!supabase) return;
     const { error } = await supabase.auth.signOut();
@@ -140,6 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       throw new Error(error.message || 'Unable to sign out.');
     }
     setProfileRole(null);
+    setPasswordRecoveryMode(false);
   };
 
   const value: AuthContextValue = {
@@ -148,8 +189,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authReady,
     isAdmin,
     supabaseReady: isSupabaseConfigured,
+    passwordRecoveryMode,
+    clearPasswordRecovery,
     signInWithEmail,
     signUpWithEmail,
+    resetPasswordForEmail,
+    updatePassword,
     signOut,
   };
 

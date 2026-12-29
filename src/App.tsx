@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
@@ -15,6 +15,7 @@ import { GalleryPage } from './pages/GalleryPage';
 import { ReviewsPage } from './pages/ReviewsPage';
 import { AboutPage } from './pages/AboutPage';
 import { LoginPage } from './pages/LoginPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { BookingPage } from './pages/BookingPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
 import { AdminPage } from './pages/AdminPage';
@@ -24,6 +25,20 @@ function ScrollToTop() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [pathname]);
+  return null;
+}
+
+function RecoveryRedirect() {
+  const { passwordRecoveryMode } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (passwordRecoveryMode && pathname !== '/reset-password') {
+      navigate('/reset-password', { replace: true });
+    }
+  }, [passwordRecoveryMode, pathname, navigate]);
+
   return null;
 }
 
@@ -46,6 +61,7 @@ function AnimatedRoutes() {
           <Route path="/reviews" element={<ReviewsPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route
             path="/booking"
             element={
@@ -79,7 +95,8 @@ export default function App() {
             <BrowserRouter>
               <SeoHead />
               <ScrollToTop />
-              <div className="min-h-screen flex flex-col bg-[#FDFBF8] text-[#261F1E]">
+              <RecoveryRedirect />
+              <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#241C1B]">
                 <Navbar />
                 <main className="flex-1">
                   <AnimatedRoutes />

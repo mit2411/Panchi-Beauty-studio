@@ -16,17 +16,6 @@ create table if not exists public.profiles (
 
 alter table public.profiles enable row level security;
 
-do $$
-begin
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'users_read_own_profile') then
-    create policy "users_read_own_profile" on public.profiles for select using (auth.uid() = id);
-  end if;
-
-  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'users_insert_own_profile') then
-    create policy "users_insert_own_profile" on public.profiles for insert with check (auth.uid() = id and role = 'customer');
-  end if;
-end $$;
-
 -- 2. Helper function: checks if authenticated user is admin
 create or replace function public.is_studio_admin()
 returns boolean
@@ -45,6 +34,21 @@ as $$
       lower(coalesce(current_setting('app.admin_email', true), ''))
     );
 $$;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'users_read_own_profile') then
+    create policy "users_read_own_profile" on public.profiles for select using (auth.uid() = id);
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'users_insert_own_profile') then
+    create policy "users_insert_own_profile" on public.profiles for insert with check (auth.uid() = id and role = 'customer');
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'profiles' and policyname = 'admin_read_all_profiles') then
+    create policy "admin_read_all_profiles" on public.profiles for select using (public.is_studio_admin());
+  end if;
+end $$;
 
 -- 3. Bookings table
 create table if not exists public.bookings (
@@ -143,10 +147,53 @@ begin
   end if;
 end $$;
 
--- 6. Explicit table & schema GRANTs (prevents "permission denied for table ..." errors)
+-- 6. Non-destructive upgrades for existing databases (preserves all existing bookings/reviews/profiles)
+alter table public.bookings add column if not exists customer_email text default '';
+alter table public.bookings add column if not exists completed_at timestamptz;
+
+create or replace function public.handle_booking_completion()
+returns trigger
+language plpgsql
+as $$
+begin
+  if new.status = 'completed' then
+    if tg_op = 'INSERT' or old.status is distinct from 'completed' or new.completed_at is null then
+      new.completed_at := now();
+    end if;
+  else
+    new.completed_at := null;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_booking_completion_timestamp on public.bookings;
+create trigger trg_booking_completion_timestamp
+before insert or update on public.bookings
+for each row execute function public.handle_booking_completion();
+
+-- Backfill completed_at for any already-completed rows safely
+update public.bookings
+set completed_at = coalesce(completed_at, created_at)
+where status = 'completed' and completed_at is null;
+
+-- Separate PostgreSQL views so Active vs Completed appointments can also be browsed cleanly in Supabase
+create or replace view public.active_bookings_view as
+select * from public.bookings
+where status in ('pending', 'confirmed')
+order by booking_date asc, created_at desc;
+
+create or replace view public.completed_bookings_view as
+select * from public.bookings
+where status = 'completed'
+order by coalesce(completed_at, created_at) desc;
+
+-- 7. Explicit table & schema GRANTs (prevents "permission denied for table ..." errors)
 grant usage on schema public to anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.bookings to authenticated;
+grant select on public.active_bookings_view to authenticated;
+grant select on public.completed_bookings_view to authenticated;
 grant select, insert on public.reviews to anon, authenticated;
 grant delete on public.reviews to authenticated;
 grant select on public.services to anon, authenticated;

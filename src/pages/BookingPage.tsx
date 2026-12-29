@@ -1,15 +1,19 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Calendar, Clock, Phone, Copy, Check } from 'lucide-react';
+import { CheckCircle2, Calendar, Clock, Phone, Copy, Check, Mail } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
-import { createBooking, formatBookingCode } from '../lib/bookings';
+import {
+  createBooking,
+  formatBookingCode,
+  sendBookingConfirmationEmail,
+} from '../lib/bookings';
 import { STUDIO, TIME_SLOTS, formatINR, getTodayISO } from '../lib/constants';
 import { SERVICES, getServicesByCategory } from '../lib/services';
 
 export function BookingPage() {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const { showToast } = useToast();
   const [searchParams] = useSearchParams();
 
@@ -44,6 +48,8 @@ export function BookingPage() {
     servicePrice: number;
     bookingDate: string;
     timeSlot: string;
+    emailSent: boolean;
+    emailNote?: string;
   } | null>(null);
 
   const selectedService = useMemo(
@@ -76,6 +82,7 @@ export function BookingPage() {
     try {
       const saved = await createBooking({
         userId: user.id,
+        customerEmail: user.email,
         fullName,
         phone,
         service: selectedService,
@@ -84,15 +91,30 @@ export function BookingPage() {
         notes,
       });
 
+      const emailResult = await sendBookingConfirmationEmail({
+        accessToken: session?.access_token,
+        booking: saved,
+        recipientEmail: user.email,
+      });
+
       setConfirmedRef({
         id: saved.id,
         serviceName: saved.serviceName,
         servicePrice: saved.servicePrice,
         bookingDate: saved.bookingDate,
         timeSlot: saved.timeSlot,
+        emailSent: emailResult.sent,
+        emailNote: emailResult.sent
+          ? `Confirmation email sent to ${user.email}`
+          : undefined,
       });
       setNotes('');
-      showToast('Booking request saved! Status: pending confirmation.', 'success');
+      showToast(
+        emailResult.sent
+          ? 'Booking confirmed! Confirmation email sent to your inbox.'
+          : 'Booking confirmed! Show your Booking ID at studio reception.',
+        'success'
+      );
     } catch (error) {
       const msg =
         error instanceof Error ? error.message : 'Unable to save booking. Please try again.';
@@ -146,12 +168,18 @@ export function BookingPage() {
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <h2 className="font-serif text-3xl font-semibold text-[#241C1B]">
-              Appointment Request Received
+              Booking Confirmed
             </h2>
             <p className="text-sm text-[#5F4F4D] leading-relaxed">
-              Your booking is saved as <strong>Pending</strong>. Show this Booking ID or verify your
-              User ID &amp; Password at our studio reception desk when you arrive.
+              Your appointment is saved in our system. Show this Booking ID at our studio
+              reception desk when you arrive.
             </p>
+            {confirmedRef.emailSent && confirmedRef.emailNote && (
+              <div className="inline-flex items-center gap-2 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] px-3.5 py-2 text-xs font-medium text-[#15803D]">
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>{confirmedRef.emailNote}</span>
+              </div>
+            )}
             <div className="bg-[#F9F1F2] border border-[#E5D5C5] rounded-lg p-5 text-left text-sm space-y-2.5">
               <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-[#E7DCD6]">
                 <span className="text-xs uppercase tracking-wider text-[#A68246] font-medium">

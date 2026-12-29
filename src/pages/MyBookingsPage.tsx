@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Calendar, Clock, ArrowRight, Copy, Check } from 'lucide-react';
+import { Calendar, Clock, ArrowRight, Copy, Check, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -46,6 +46,21 @@ export function MyBookingsPage() {
     }
   }, [authReady, user, loadBookings]);
 
+  const activeBookings = useMemo(
+    () => bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed'),
+    [bookings]
+  );
+
+  const completedBookings = useMemo(
+    () => bookings.filter((b) => b.status === 'completed'),
+    [bookings]
+  );
+
+  const cancelledBookings = useMemo(
+    () => bookings.filter((b) => b.status === 'cancelled'),
+    [bookings]
+  );
+
   const handleCancel = async (bookingId: string) => {
     setCancellingId(bookingId);
     try {
@@ -74,6 +89,90 @@ export function MyBookingsPage() {
       .catch(() => {});
   };
 
+  const renderCard = (booking: BookingRecord, index: number) => {
+    const code = formatBookingCode(booking.id);
+    const isCompleted = booking.status === 'completed';
+    return (
+      <motion.article
+        key={booking.id}
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{
+          duration: 0.32,
+          delay: Math.min(index * 0.05, 0.3),
+          ease: [0.16, 1, 0.3, 1],
+        }}
+        className={`bg-white border rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 transition-colors shadow-2xs ${
+          isCompleted
+            ? 'border-[#ABEFC6] hover:border-[#16A34A]'
+            : 'border-[#E7DCD6] hover:border-[#C7A76C]'
+        }`}
+      >
+        <div className="space-y-1.5 flex-1">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5F4F4D]">
+            <StatusLabel status={booking.status} />
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
+              onClick={() => handleCopyCode(booking.id)}
+              className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#8C3949] hover:text-[#6E2937] cursor-pointer tabular-nums"
+              title="Copy Booking ID for shop reception"
+            >
+              <span>ID: {code}</span>
+              {copiedId === booking.id ? (
+                <Check className="w-3 h-3 text-[#16A34A]" />
+              ) : (
+                <Copy className="w-3 h-3" />
+              )}
+            </button>
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums">
+              Booked{' '}
+              {new Date(booking.createdAt).toLocaleDateString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+              })}
+            </span>
+          </div>
+          <h3 className="font-serif text-xl font-semibold text-[#241C1B]">
+            {booking.serviceName}
+          </h3>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F4F4D] tabular-nums pt-0.5">
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
+              {booking.bookingDate}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
+              {booking.timeSlot}
+            </span>
+            <span>{booking.phone}</span>
+          </div>
+          {booking.notes && (
+            <p className="text-xs text-[#5F4F4D] pt-1">Note: {booking.notes}</p>
+          )}
+        </div>
+
+        <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
+          <span className="text-base font-semibold text-[#241C1B] tabular-nums">
+            {formatINR(booking.servicePrice)} onwards
+          </span>
+          {(booking.status === 'pending' || booking.status === 'confirmed') && (
+            <button
+              type="button"
+              disabled={cancellingId === booking.id}
+              onClick={() => handleCancel(booking.id)}
+              className="px-3.5 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
+            >
+              {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
+            </button>
+          )}
+        </div>
+      </motion.article>
+    );
+  };
+
   return (
     <div className="bg-[#FAF7F2] min-h-[80vh]">
       <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
@@ -90,8 +189,7 @@ export function MyBookingsPage() {
             </h1>
             {user?.email && (
               <p className="text-xs text-[#5F4F4D] mt-1">
-                {user.email} · Show your Booking ID or give your User ID &amp; Password at studio
-                reception
+                {user.email} · Show your Booking ID at studio reception when you visit
               </p>
             )}
           </div>
@@ -105,11 +203,11 @@ export function MyBookingsPage() {
         </div>
       </section>
 
-      <section className="max-w-5xl mx-auto px-5 sm:px-8 py-12 pb-20">
+      <section className="max-w-5xl mx-auto px-5 sm:px-8 py-12 pb-20 space-y-10">
         {errorMsg && (
           <div
             role="alert"
-            className="mb-6 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-sm text-[#6E2937]"
+            className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-sm text-[#6E2937]"
           >
             {errorMsg}
           </div>
@@ -147,88 +245,41 @@ export function MyBookingsPage() {
             </Link>
           </motion.div>
         ) : (
-          <div className="space-y-4">
-            {bookings.map((booking, index) => {
-              const code = formatBookingCode(booking.id);
-              return (
-                <motion.article
-                  key={booking.id}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    duration: 0.32,
-                    delay: Math.min(index * 0.05, 0.3),
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="bg-white border border-[#E7DCD6] rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-5 hover:border-[#C7A76C] transition-colors shadow-2xs"
-                >
-                  <div className="space-y-1.5 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5F4F4D]">
-                      <StatusLabel status={booking.status} />
-                      <span aria-hidden="true">·</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyCode(booking.id)}
-                        className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#8C3949] hover:text-[#6E2937] cursor-pointer tabular-nums"
-                        title="Copy Booking ID for shop reception"
-                      >
-                        <span>ID: {code}</span>
-                        {copiedId === booking.id ? (
-                          <Check className="w-3 h-3 text-[#356347]" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                      </button>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        Booked{' '}
-                        {new Date(booking.createdAt).toLocaleDateString('en-IN', {
-                          day: '2-digit',
-                          month: 'short',
-                          year: 'numeric',
-                        })}
-                      </span>
-                    </div>
-                    <h2 className="font-serif text-xl font-semibold text-[#241C1B]">
-                      {booking.serviceName}
-                    </h2>
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F4F4D] tabular-nums pt-0.5">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
-                        {booking.bookingDate}
-                      </span>
-                      <span className="inline-flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
-                        {booking.timeSlot}
-                      </span>
-                      <span>{booking.phone}</span>
-                    </div>
-                    {booking.notes && (
-                      <p className="text-xs text-[#5F4F4D] pt-1">
-                        Note: {booking.notes}
-                      </p>
-                    )}
-                  </div>
+          <>
+            {activeBookings.length > 0 && (
+              <div className="space-y-4">
+                <h2 className="font-serif text-2xl font-semibold text-[#241C1B] border-b border-[#E7DCD6] pb-2">
+                  Upcoming &amp; Active Appointments ({activeBookings.length})
+                </h2>
+                <div className="space-y-4">
+                  {activeBookings.map((b, i) => renderCard(b, i))}
+                </div>
+              </div>
+            )}
 
-                  <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
-                    <span className="text-base font-semibold text-[#241C1B] tabular-nums">
-                      {formatINR(booking.servicePrice)} onwards
-                    </span>
-                    {(booking.status === 'pending' || booking.status === 'confirmed') && (
-                      <button
-                        type="button"
-                        disabled={cancellingId === booking.id}
-                        onClick={() => handleCancel(booking.id)}
-                        className="px-3.5 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
-                      >
-                        {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
-                      </button>
-                    )}
-                  </div>
-                </motion.article>
-              );
-            })}
-          </div>
+            {completedBookings.length > 0 && (
+              <div className="space-y-4">
+                <h2 className="inline-flex items-center gap-2 font-serif text-2xl font-semibold text-[#15803D] border-b border-[#ABEFC6] pb-2 w-full">
+                  <CheckCircle2 className="w-5 h-5 text-[#16A34A]" />
+                  <span>Completed Visits ({completedBookings.length})</span>
+                </h2>
+                <div className="space-y-4">
+                  {completedBookings.map((b, i) => renderCard(b, i))}
+                </div>
+              </div>
+            )}
+
+            {cancelledBookings.length > 0 && (
+              <div className="space-y-4">
+                <h2 className="font-serif text-xl font-semibold text-[#5F4F4D] border-b border-[#E7DCD6] pb-2">
+                  Cancelled ({cancelledBookings.length})
+                </h2>
+                <div className="space-y-4">
+                  {cancelledBookings.map((b, i) => renderCard(b, i))}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </section>
     </div>

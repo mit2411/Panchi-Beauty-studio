@@ -7,18 +7,21 @@ import { useToast } from '../contexts/ToastContext';
 import { STUDIO } from '../lib/constants';
 import { DEFAULT_SUPABASE_URL, isSupabaseConfigured } from '../lib/supabase';
 
-type AuthTab = 'login' | 'signup';
+type AuthTab = 'login' | 'signup' | 'forgot';
 
 export function LoginPage() {
-  const { user, authReady, signInWithEmail, signUpWithEmail } = useAuth();
+  const { user, authReady, signInWithEmail, signUpWithEmail, resetPasswordForEmail } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const rawRedirect = searchParams.get('redirect') || '/booking';
   const safeRedirect = rawRedirect.startsWith('/') ? rawRedirect : '/booking';
+  const requestedMode = searchParams.get('mode');
 
-  const [tab, setTab] = useState<AuthTab>('login');
+  const [tab, setTab] = useState<AuthTab>(
+    requestedMode === 'forgot' ? 'forgot' : requestedMode === 'signup' ? 'signup' : 'login'
+  );
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -43,7 +46,7 @@ export function LoginPage() {
         await signInWithEmail(email, password);
         showToast(`Welcome back to ${STUDIO.name}!`, 'success');
         navigate(safeRedirect, { replace: true });
-      } else {
+      } else if (tab === 'signup') {
         if (fullName.trim().length < 2) {
           setErrorMsg('Please enter your full name.');
           setSubmitting(false);
@@ -60,6 +63,12 @@ export function LoginPage() {
           showToast('Account created! You can now book appointments.', 'success');
           navigate(safeRedirect, { replace: true });
         }
+      } else {
+        await resetPasswordForEmail(email);
+        setInfoMsg(
+          `Password reset link sent to ${email.trim()}. Check your inbox (and spam folder) and open the link to set a new password.`
+        );
+        showToast('Password reset email sent!', 'success');
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
@@ -113,11 +122,16 @@ export function LoginPage() {
               className="w-16 h-16 rounded-xl object-cover border border-[#C7A76C] bg-[#141414] mx-auto shadow-xs"
             />
             <h1 className="font-serif text-3xl font-semibold text-[#241C1B]">
-              {tab === 'login' ? 'Sign In' : 'Create Account'}
+              {tab === 'login'
+                ? 'Sign In'
+                : tab === 'signup'
+                ? 'Create Account'
+                : 'Reset Password'}
             </h1>
             <p className="text-xs text-[#5F4F4D] leading-relaxed">
-              Sign in with your email and password to book appointments and check your
-              bookings.
+              {tab === 'forgot'
+                ? 'Enter your registered email address to receive a password reset link.'
+                : 'Sign in with your email and password to book appointments and check your bookings.'}
             </p>
           </div>
 
@@ -160,44 +174,63 @@ export function LoginPage() {
           )}
 
           {/* Toggle tabs */}
-          <div
-            role="tablist"
-            aria-label="Authentication mode"
-            className="grid grid-cols-2 gap-1 p-1 bg-[#F9F1F2] rounded-lg border border-[#EFE6E3]"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'login'}
-              onClick={() => {
-                setTab('login');
-                setErrorMsg('');
-              }}
-              className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                tab === 'login'
-                  ? 'bg-white text-[#241C1B] shadow-xs'
-                  : 'text-[#5F4F4D] hover:text-[#241C1B]'
-              }`}
+          {tab !== 'forgot' ? (
+            <div
+              role="tablist"
+              aria-label="Authentication mode"
+              className="grid grid-cols-2 gap-1 p-1 bg-[#F9F1F2] rounded-lg border border-[#EFE6E3]"
             >
-              Sign In
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'signup'}
-              onClick={() => {
-                setTab('signup');
-                setErrorMsg('');
-              }}
-              className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                tab === 'signup'
-                  ? 'bg-white text-[#241C1B] shadow-xs'
-                  : 'text-[#5F4F4D] hover:text-[#241C1B]'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'login'}
+                onClick={() => {
+                  setTab('login');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  tab === 'login'
+                    ? 'bg-white text-[#241C1B] shadow-xs'
+                    : 'text-[#5F4F4D] hover:text-[#241C1B]'
+                }`}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === 'signup'}
+                onClick={() => {
+                  setTab('signup');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                  tab === 'signup'
+                    ? 'bg-white text-[#241C1B] shadow-xs'
+                    : 'text-[#5F4F4D] hover:text-[#241C1B]'
+                }`}
+              >
+                Create Account
+              </button>
+            </div>
+          ) : (
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setTab('login');
+                  setErrorMsg('');
+                  setInfoMsg('');
+                }}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Sign In</span>
+              </button>
+            </div>
+          )}
 
           {infoMsg && (
             <div
@@ -257,25 +290,42 @@ export function LoginPage() {
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="auth-password"
-                className="block text-xs font-medium text-[#241C1B] mb-1.5"
-              >
-                Password
-              </label>
-              <input
-                id="auth-password"
-                type="password"
-                required
-                minLength={6}
-                autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
-              />
-            </div>
+            {tab !== 'forgot' && (
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label
+                    htmlFor="auth-password"
+                    className="block text-xs font-medium text-[#241C1B]"
+                  >
+                    Password
+                  </label>
+                  {tab === 'login' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTab('forgot');
+                        setErrorMsg('');
+                        setInfoMsg('');
+                      }}
+                      className="text-[11px] font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
+                    >
+                      Forgot Password?
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="auth-password"
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                />
+              </div>
+            )}
 
             <button
               type="submit"
@@ -286,7 +336,9 @@ export function LoginPage() {
                 ? 'Please wait...'
                 : tab === 'login'
                 ? 'Sign In'
-                : 'Create Account'}
+                : tab === 'signup'
+                ? 'Create Account'
+                : 'Send Password Reset Link'}
             </button>
           </form>
         </motion.div>
