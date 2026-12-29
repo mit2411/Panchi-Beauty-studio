@@ -133,7 +133,7 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
     user_id: input.userId,
     full_name: input.fullName.trim().slice(0, 120),
     phone: input.phone.trim().slice(0, 20),
-    service_name: input.service.name.slice(0, 200),
+    service_name: input.service.name.slice(0, 1200),
     service_price: Math.max(
       0,
       Number(
@@ -212,7 +212,7 @@ export async function createOutstationBooking(
     customer_email: (input.customerEmail || '').trim().slice(0, 200),
     full_name: input.fullName.trim().slice(0, 120),
     phone: input.phone.trim().slice(0, 20),
-    service_name: input.service.name.slice(0, 200),
+    service_name: input.service.name.slice(0, 1200),
     base_price: Math.max(0, Number(input.basePrice)),
     looks_count: Math.max(1, Math.round(input.looksCount)),
     travel_allowance: Math.max(0, Number(input.travelAllowance)),

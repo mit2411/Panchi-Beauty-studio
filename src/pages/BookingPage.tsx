@@ -15,6 +15,9 @@ import {
   Navigation,
   Minus,
   Plus,
+  Search,
+  X,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -25,7 +28,7 @@ import {
   sendBookingConfirmationEmail,
 } from '../lib/bookings';
 import { STUDIO, TIME_SLOTS, formatINR, getTodayISO } from '../lib/constants';
-import { SERVICES, getServicesByCategory } from '../lib/services';
+import { SERVICES, StudioService, getServicesByCategory } from '../lib/services';
 import {
   DISTANCE_TIERS,
   DistanceTierId,
@@ -36,6 +39,14 @@ import {
   extractOutstationDetails,
   serializeOutstationNotes,
 } from '../lib/outstation';
+import {
+  InvoiceData,
+  calculateServicesTotal,
+  getInvoiceNumber,
+  joinServiceNames,
+  parseServiceItems,
+} from '../lib/invoice';
+import { InvoiceModal } from '../components/InvoiceModal';
 import { StatusLabel } from '../components/StatusLabel';
 
 type BookingMode = 'studio' | 'outstation';
@@ -73,7 +84,11 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
   const [mode, setMode] = useState<BookingMode>(initialMode);
   const [fullName, setFullName] = useState(defaultName);
   const [phone, setPhone] = useState('');
-  const [serviceId, setServiceId] = useState(initialServiceId);
+  const [selectedServiceIds, setSelectedServiceIds] = useState<string[]>([initialServiceId]);
+  const [serviceSearch, setServiceSearch] = useState('');
+  const [serviceCategory, setServiceCategory] = useState<string>(
+    initialMode === 'outstation' ? 'Makeup' : 'All'
+  );
   const [bookingDate, setBookingDate] = useState(minDate);
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[2]);
   const [notes, setNotes] = useState('');
@@ -91,8 +106,12 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedPass, setCopiedPass] = useState(false);
+  const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
   const [confirmedRef, setConfirmedRef] = useState<{
     id: string;
+    fullName: string;
+    phone: string;
+    createdAt: string;
     serviceName: string;
     servicePrice: number;
     bookingDate: string;
@@ -127,23 +146,55 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
     const nextParams = new URLSearchParams(searchParams);
     if (nextMode === 'outstation') {
       nextParams.set('mode', 'outstation');
-      if (!makeupServices.some((s) => s.id === serviceId)) {
-        setServiceId('luxe-glam-up-makeup-women');
+      setServiceCategory('Makeup');
+      if (!selectedServiceIds.some((id) => makeupServices.some((s) => s.id === id))) {
+        setSelectedServiceIds(['luxe-glam-up-makeup-women']);
       }
     } else {
       nextParams.delete('mode');
+      setServiceCategory('All');
     }
     setSearchParams(nextParams, { replace: true });
   };
 
-  const selectedService = useMemo(
-    () => SERVICES.find((s) => s.id === serviceId) || SERVICES[0],
-    [serviceId]
+  const selectedServices: StudioService[] = useMemo(() => {
+    const mapped = selectedServiceIds
+      .map((id) => SERVICES.find((s) => s.id === id))
+      .filter((s): s is StudioService => Boolean(s));
+    return mapped;
+  }, [selectedServiceIds]);
+
+  const primaryService = selectedServices[0] || SERVICES[0];
+
+  const totalStudioPrice = useMemo(
+    () => calculateServicesTotal(selectedServices),
+    [selectedServices]
   );
 
+  const visibleServices = useMemo(() => {
+    const q = serviceSearch.trim().toLowerCase();
+    return SERVICES.filter((svc) => {
+      if (serviceCategory !== 'All' && svc.category !== serviceCategory) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        svc.name.toLowerCase().includes(q) ||
+        svc.category.toLowerCase().includes(q) ||
+        svc.description.toLowerCase().includes(q)
+      );
+    });
+  }, [serviceCategory, serviceSearch]);
+
+  const toggleService = (id: string) => {
+    setSelectedServiceIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
   const outstationEstimate = useMemo(
-    () => calculateOutstationEstimate(selectedService.price, looksCount, distanceTierId),
-    [selectedService.price, looksCount, distanceTierId]
+    () => calculateOutstationEstimate(primaryService.price, looksCount, distanceTierId),
+    [primaryService.price, looksCount, distanceTierId]
   );
 
   const toggleCeremony = (ceremony: string) => {
@@ -176,6 +227,17 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
       setErrorMsg('Please select today or a future date.');
       return;
     }
+
+    if (selectedServices.length === 0) {
+      setErrorMsg('Please select at least 1 service for your booking.');
+      return;
+    }
+
+    const combinedService: StudioService = {
+      ...primaryService,
+      name: joinServiceNames(selectedServices),
+      price: mode === 'outstation' ? 0 : totalStudioPrice,
+    };
 
     setSubmitting(true);
     try {
@@ -219,7 +281,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
           customerEmail: user.email,
           fullName,
           phone,
-          service: selectedService,
+          service: combinedService,
           basePrice: 0,
           looksCount,
           travelAllowance: 0,
@@ -241,7 +303,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
           customerEmail: user.email,
           fullName,
           phone,
-          service: selectedService,
+          service: combinedService,
           bookingDate,
           timeSlot,
           notes,
@@ -257,6 +319,9 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
 
       setConfirmedRef({
         id: saved.id,
+        fullName: saved.fullName,
+        phone: saved.phone,
+        createdAt: saved.createdAt,
         serviceName: saved.serviceName,
         servicePrice: saved.servicePrice,
         bookingDate: saved.bookingDate,
@@ -419,10 +484,18 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                 </div>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#5F4F4D]">Service</span>
-                <span className="font-medium text-[#241C1B] text-right">
-                  {confirmedRef.serviceName}
+                <span className="text-[#5F4F4D]">Invoice No.</span>
+                <span className="font-mono text-xs font-bold text-[#241C1B] tabular-nums">
+                  {getInvoiceNumber(confirmedRef.id)}
                 </span>
+              </div>
+              <div className="flex justify-between gap-4">
+                <span className="text-[#5F4F4D] shrink-0">Services</span>
+                <div className="font-medium text-[#241C1B] text-right space-y-0.5">
+                  {confirmedRef.serviceName.split(' • ').map((name, idx) => (
+                    <div key={`${name}-${idx}`}>{name}</div>
+                  ))}
+                </div>
               </div>
               {confirmedOutstation?.isOutstation && (
                 <>
@@ -467,6 +540,47 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
               )}
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const isOut = Boolean(confirmedOutstation?.isOutstation);
+                  setInvoiceModalData({
+                    bookingId: confirmedRef.id,
+                    bookingCode,
+                    invoiceNumber: getInvoiceNumber(confirmedRef.id),
+                    status: 'pending',
+                    customerName: confirmedRef.fullName,
+                    customerEmail: user?.email,
+                    phone: confirmedRef.phone,
+                    bookingDate: confirmedRef.bookingDate,
+                    timeSlot: confirmedRef.timeSlot,
+                    createdAt: confirmedRef.createdAt,
+                    isOutstation: isOut,
+                    serviceNameRaw: confirmedRef.serviceName,
+                    servicePriceTotal: confirmedRef.servicePrice,
+                    items: parseServiceItems(
+                      confirmedRef.serviceName,
+                      confirmedRef.servicePrice,
+                      isOut
+                    ),
+                    notes: isOut ? confirmedOutstation?.customerNote : confirmedRef.notes,
+                    outstation: isOut && confirmedOutstation
+                      ? {
+                          city: confirmedOutstation.city,
+                          distanceLabel: confirmedOutstation.distanceLabel,
+                          venueAddress: confirmedOutstation.venueAddress,
+                          ceremonies: confirmedOutstation.ceremonies,
+                          looksCount: confirmedOutstation.looksCount,
+                          travelArrangement: confirmedOutstation.travelArrangement,
+                        }
+                      : undefined,
+                  });
+                }}
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-[#241C1B] bg-[#F9F1F2] border border-[#C7A76C] rounded-md hover:bg-[#EFE2E4] transition-colors cursor-pointer"
+              >
+                <FileText className="w-4 h-4 text-[#8C3949]" />
+                <span>View / Download Invoice</span>
+              </button>
               <Link
                 to="/my-bookings"
                 className="px-6 py-2.5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors"
@@ -535,53 +649,145 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                 </div>
               </div>
 
-              <div>
-                <label
-                  htmlFor="booking-service"
-                  className="block text-xs font-medium text-[#241C1B] mb-1.5"
-                >
-                  {mode === 'outstation' ? 'Select Marriage Makeup Package *' : 'Select Service *'}
-                </label>
-                <select
-                  id="booking-service"
-                  required
-                  value={serviceId}
-                  onChange={(e) => setServiceId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
-                >
-                  {mode === 'outstation' ? (
-                    <>
-                      <optgroup label="Marriage & Event Makeup">
-                        {makeupServices.map((service) => (
-                          <option key={service.id} value={service.id}>
-                            {service.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="Pre-Wedding Skin & Hair Add-Ons">
-                        {groupedServices
-                          .filter((g) => g.category !== 'Makeup')
-                          .map((group) =>
-                            group.services.map((service) => (
-                              <option key={service.id} value={service.id}>
-                                {service.name} ({group.category})
-                              </option>
-                            ))
-                          )}
-                      </optgroup>
-                    </>
-                  ) : (
-                    groupedServices.map((group) => (
-                      <optgroup key={group.category} label={group.category}>
-                        {group.services.map((service) => (
-                          <option key={service.id} value={service.id}>
-                            {service.name} — {formatINR(service.price)} onwards
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))
-                  )}
-                </select>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#241C1B]">
+                    {mode === 'outstation'
+                      ? 'Select Marriage Makeup & Services (1 or more) *'
+                      : 'Select Services (1 or more) *'}
+                  </span>
+                  <span className="text-xs font-medium text-[#8C3949] tabular-nums">
+                    {selectedServices.length} selected
+                  </span>
+                </div>
+
+                {/* Selected service chips */}
+                {selectedServices.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedServices.map((svc) => (
+                      <span
+                        key={svc.id}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-[#C7A76C] bg-[#F9F1F2] px-2.5 py-1 text-xs text-[#241C1B]"
+                      >
+                        <span className="font-medium truncate max-w-[220px]">{svc.name}</span>
+                        {mode !== 'outstation' && (
+                          <span className="text-[11px] text-[#8C3949] tabular-nums">
+                            {formatINR(svc.price)}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleService(svc.id)}
+                          aria-label={`Remove ${svc.name}`}
+                          className="text-[#5F4F4D] hover:text-[#8C3949] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </span>
+                    ))}
+                    {selectedServices.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedServiceIds([])}
+                        className="px-2 py-1 text-[11px] font-medium text-[#5F4F4D] hover:text-[#8C3949] underline cursor-pointer"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Search + Category filter + Scrollable checkbox list */}
+                <div className="rounded-lg border border-[#E7DCD6] bg-[#FAF7F2] p-3 space-y-2.5">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#8C7A77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={serviceSearch}
+                      onChange={(e) => setServiceSearch(e.target.value)}
+                      placeholder="Search services (e.g. facial, hair, makeup, manicure)..."
+                      aria-label="Search services"
+                      className="w-full pl-9 pr-8 py-2 text-xs rounded-md border border-[#E7DCD6] bg-white text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                    />
+                    {serviceSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setServiceSearch('')}
+                        aria-label="Clear service search"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8C7A77] hover:text-[#241C1B] cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {['All', ...groupedServices.map((g) => g.category)].map((cat) => {
+                      const active = serviceCategory === cat;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setServiceCategory(cat)}
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#241C1B] text-white border-[#241C1B]'
+                              : 'bg-white text-[#5F4F4D] border-[#E7DCD6] hover:border-[#C7A76C] hover:text-[#241C1B]'
+                          }`}
+                        >
+                          {cat}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="max-h-64 overflow-y-auto divide-y divide-[#EFE6E3] bg-white border border-[#E7DCD6] rounded-md">
+                    {visibleServices.length === 0 ? (
+                      <p className="py-6 text-center text-xs text-[#8C7A77]">
+                        No services match &ldquo;{serviceSearch}&rdquo;.
+                      </p>
+                    ) : (
+                      visibleServices.map((service) => {
+                        const checked = selectedServiceIds.includes(service.id);
+                        return (
+                          <button
+                            key={service.id}
+                            type="button"
+                            role="checkbox"
+                            aria-checked={checked}
+                            onClick={() => toggleService(service.id)}
+                            className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
+                              checked ? 'bg-[#FDF4F5]' : 'hover:bg-[#FAF7F2]'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <span
+                                className={`mt-0.5 w-4 h-4 rounded-xs border flex items-center justify-center shrink-0 ${
+                                  checked
+                                    ? 'bg-[#8C3949] border-[#8C3949] text-white'
+                                    : 'border-[#C9B6B0] bg-white'
+                                }`}
+                              >
+                                {checked && <Check className="w-3 h-3 stroke-[3]" />}
+                              </span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-medium text-[#241C1B]">
+                                  {service.name}
+                                </p>
+                                <p className="text-[11px] text-[#8C7A77]">{service.category}</p>
+                              </div>
+                            </div>
+                            {mode !== 'outstation' && (
+                              <span className="text-xs font-semibold text-[#241C1B] tabular-nums shrink-0">
+                                {formatINR(service.price)}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
               </div>
 
               {mode === 'outstation' && (
@@ -843,20 +1049,39 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
               </div>
             </form>
 
-            <aside className="lg:col-span-4 bg-[#F9F1F2] border border-[#E5D5C5] rounded-xl p-6 space-y-5 shadow-2xs">
+            <aside className="lg:col-span-4 bg-[#F9F1F2] border border-[#E5D5C5] rounded-xl p-6 space-y-5 shadow-2xs lg:sticky lg:top-24">
               <div>
                 <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-1">
                   {mode === 'outstation' ? 'Outstation Package Summary' : 'Booking Summary'}
                 </p>
                 <h2 className="font-serif text-xl font-semibold text-[#241C1B]">
-                  {selectedService.name}
+                  {selectedServices.length === 0
+                    ? 'Select Services'
+                    : `${selectedServices.length} ${selectedServices.length === 1 ? 'Service' : 'Services'} Selected`}
                 </h2>
-                <p className="text-xs text-[#5F4F4D] mt-1">{selectedService.category}</p>
               </div>
 
-              <p className="text-xs text-[#5F4F4D] leading-relaxed">
-                {selectedService.description}
-              </p>
+              {selectedServices.length > 0 ? (
+                <ul className="space-y-2 text-xs">
+                  {selectedServices.map((svc) => (
+                    <li
+                      key={svc.id}
+                      className="flex items-start justify-between gap-3 border-b border-[#E7DCD6]/70 pb-2 last:border-b-0 last:pb-0"
+                    >
+                      <span className="text-[#241C1B] font-medium leading-snug">{svc.name}</span>
+                      {mode !== 'outstation' && (
+                        <span className="font-semibold text-[#241C1B] tabular-nums shrink-0">
+                          {formatINR(svc.price)}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[#5F4F4D] leading-relaxed">
+                  Tick one or more services from the list to build your appointment and invoice.
+                </p>
+              )}
 
               {mode === 'outstation' ? (
                 <div className="pt-4 border-t border-[#E5D5C5] space-y-2.5 text-xs">
@@ -895,9 +1120,9 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
               ) : (
                 <div className="pt-4 border-t border-[#E5D5C5] space-y-2.5 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-[#5F4F4D]">Estimated Price</span>
-                    <span className="font-semibold text-[#241C1B] tabular-nums">
-                      {formatINR(selectedService.price)} onwards
+                    <span className="text-[#5F4F4D]">Estimated Total</span>
+                    <span className="font-semibold text-[#8C3949] tabular-nums">
+                      {formatINR(totalStudioPrice)} onwards
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-[#5F4F4D] tabular-nums">
@@ -908,6 +1133,9 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                     <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
                     <span>{timeSlot}</span>
                   </div>
+                  <p className="text-[11px] text-[#655553] leading-relaxed pt-1">
+                    An itemized invoice is generated automatically after submitting your booking.
+                  </p>
                 </div>
               )}
 
@@ -922,6 +1150,8 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
           </div>
         )}
       </section>
+
+      <InvoiceModal invoice={invoiceModalData} onClose={() => setInvoiceModalData(null)} />
     </div>
   );
 }

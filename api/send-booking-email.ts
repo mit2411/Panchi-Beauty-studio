@@ -100,7 +100,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const bookingCode = String(body.bookingCode || '').trim().slice(0, 32);
   const bookingId = String(body.bookingId || '').trim().slice(0, 80);
   const customerName = String(body.customerName || 'Guest').trim().slice(0, 120);
-  const serviceName = String(body.serviceName || 'Salon Service').trim().slice(0, 200);
+  const serviceName = String(body.serviceName || 'Salon Service').trim().slice(0, 1200);
   const servicePrice = Number(body.servicePrice || 0);
   const bookingDate = String(body.bookingDate || '').trim().slice(0, 40);
   const timeSlot = String(body.timeSlot || '').trim().slice(0, 40);

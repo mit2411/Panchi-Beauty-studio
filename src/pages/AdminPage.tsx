@@ -14,6 +14,7 @@ import {
   Database,
   ShieldCheck,
   Clock3,
+  FileText,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -24,6 +25,8 @@ import {
 } from '../lib/bookings';
 import { parseOutstationNotes } from '../lib/outstation';
 import { BookingStatus, STUDIO, formatINR } from '../lib/constants';
+import { InvoiceData, getInvoiceNumber, parseServiceItems } from '../lib/invoice';
+import { InvoiceModal } from '../components/InvoiceModal';
 import { StatusLabel } from '../components/StatusLabel';
 
 export function AdminPage() {
@@ -38,6 +41,7 @@ export function AdminPage() {
   const [result, setResult] = useState<ReceptionLookupResult | null>(null);
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
 
   const handleCheckBooking = async (e: FormEvent) => {
     e.preventDefault();
@@ -346,8 +350,22 @@ export function AdminPage() {
                 </p>
               </div>
               <div>
-                <p className="text-xs uppercase tracking-wider text-[#8C7A77]">Booked Service</p>
-                <p className="font-medium text-[#241C1B]">{result.serviceName}</p>
+                <p className="text-xs uppercase tracking-wider text-[#8C7A77]">Booked Services</p>
+                {(() => {
+                  const items = result.serviceName
+                    .split(' • ')
+                    .map((s) => s.trim())
+                    .filter(Boolean);
+                  return items.length > 1 ? (
+                    <ul className="font-medium text-[#241C1B] text-xs space-y-0.5 list-disc list-inside mt-0.5">
+                      {items.map((svc, idx) => (
+                        <li key={`${svc}-${idx}`}>{svc}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="font-medium text-[#241C1B]">{result.serviceName}</p>
+                  );
+                })()}
               </div>
               <div>
                 <p className="text-xs uppercase tracking-wider text-[#8C7A77]">Date &amp; Time</p>
@@ -456,6 +474,45 @@ export function AdminPage() {
               )}
               <button
                 type="button"
+                onClick={() =>
+                  setInvoiceModalData({
+                    bookingId: result.bookingId,
+                    bookingCode: result.bookingCode,
+                    invoiceNumber: getInvoiceNumber(result.bookingId),
+                    status: result.status,
+                    customerName: result.fullName,
+                    bookingDate: result.bookingDate,
+                    timeSlot: result.timeSlot,
+                    createdAt: result.createdAt,
+                    completedAt: result.completedAt,
+                    isOutstation,
+                    serviceNameRaw: result.serviceName,
+                    servicePriceTotal: result.servicePrice,
+                    items: parseServiceItems(
+                      result.serviceName,
+                      result.servicePrice,
+                      isOutstation
+                    ),
+                    notes: displayClientNote,
+                    outstation: isOutstation
+                      ? {
+                          city: displayCity,
+                          distanceLabel: displayDistance,
+                          venueAddress: displayVenue,
+                          ceremonies: displayCeremonies,
+                          looksCount: displayLooks,
+                          travelArrangement: displayTravel,
+                        }
+                      : undefined,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#241C1B] bg-[#F9F1F2] border border-[#C7A76C] rounded-md hover:bg-[#EFE2E4] cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-[#8C3949]" />
+                <span>View Invoice</span>
+              </button>
+              <button
+                type="button"
                 onClick={handleClear}
                 className="ml-auto px-4 py-2 text-xs font-medium text-[#241C1B] bg-[#FAF7F2] border border-[#D9C49C] rounded-md hover:bg-[#F9F1F2] cursor-pointer"
               >
@@ -465,6 +522,8 @@ export function AdminPage() {
           </motion.div>
         )}
       </section>
+
+      <InvoiceModal invoice={invoiceModalData} onClose={() => setInvoiceModalData(null)} />
     </div>
   );
 }

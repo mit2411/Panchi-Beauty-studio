@@ -25,6 +25,7 @@ import {
   Copy,
   Check,
   ShieldCheck,
+  FileText,
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -43,6 +44,8 @@ import {
   formatINR,
   getTodayISO,
 } from '../lib/constants';
+import { InvoiceData, getInvoiceNumber, parseServiceItems } from '../lib/invoice';
+import { InvoiceModal } from '../components/InvoiceModal';
 import { StatusLabel } from '../components/StatusLabel';
 
 type DbTab = 'active' | 'completed' | 'all' | 'profiles' | 'services' | 'reviews';
@@ -87,6 +90,7 @@ export function DatabasePortalPage() {
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
   const [inspectedBooking, setInspectedBooking] = useState<BookingRecord | null>(null);
+  const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const applyVaultData = useCallback((data: VaultDataPayload) => {
@@ -221,6 +225,43 @@ export function DatabasePortalPage() {
     }
     return map;
   }, [profiles]);
+
+  const openInvoiceForBooking = useCallback(
+    (b: BookingRecord) => {
+      const outstation = extractOutstationDetails(b);
+      const email = b.customerEmail || profileEmails[b.userId] || '';
+      setInvoiceModalData({
+        bookingId: b.id,
+        bookingCode: formatBookingCode(b.id),
+        invoiceNumber: getInvoiceNumber(b.id),
+        status: b.status,
+        customerName: b.fullName,
+        customerEmail: email || undefined,
+        phone: b.phone,
+        bookingDate: b.bookingDate,
+        timeSlot: b.timeSlot,
+        createdAt: b.createdAt,
+        confirmedAt: b.confirmedAt,
+        completedAt: b.completedAt,
+        isOutstation: outstation.isOutstation,
+        serviceNameRaw: b.serviceName,
+        servicePriceTotal: b.servicePrice,
+        items: parseServiceItems(b.serviceName, b.servicePrice, outstation.isOutstation),
+        notes: outstation.isOutstation ? outstation.customerNote : b.notes,
+        outstation: outstation.isOutstation
+          ? {
+              city: outstation.city,
+              distanceLabel: outstation.distanceLabel,
+              venueAddress: outstation.venueAddress,
+              ceremonies: outstation.ceremonies,
+              looksCount: outstation.looksCount,
+              travelArrangement: outstation.travelArrangement,
+            }
+          : undefined,
+      });
+    },
+    [profileEmails]
+  );
 
   const stats = useMemo(() => {
     const pendingTickCount = bookings.filter((b) => b.status === 'pending').length;
@@ -1225,6 +1266,14 @@ export function DatabasePortalPage() {
                             </span>
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => openInvoiceForBooking(b)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#241C1B] bg-[#F9F1F2] border border-[#C7A76C] rounded-md hover:bg-[#EFE2E4] cursor-pointer"
+                        >
+                          <FileText className="w-3.5 h-3.5 text-[#8C3949]" />
+                          <span>View Invoice</span>
+                        </button>
                       </div>
                     </>
                   );
@@ -1349,6 +1398,14 @@ export function DatabasePortalPage() {
                     <div className="flex flex-wrap items-center gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#EFE6E3]">
                       <button
                         type="button"
+                        onClick={() => openInvoiceForBooking(b)}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-[#241C1B] bg-[#F9F1F2] border border-[#C7A76C] rounded hover:bg-[#EFE2E4] cursor-pointer"
+                      >
+                        <FileText className="w-3 h-3 text-[#8C3949]" />
+                        <span>Invoice</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setInspectedBooking(b)}
                         className="px-3 py-1.5 text-xs font-medium text-[#241C1B] bg-[#FAF7F2] border border-[#E7DCD6] rounded hover:border-[#C7A76C] cursor-pointer"
                       >
@@ -1439,13 +1496,23 @@ export function DatabasePortalPage() {
                     return (
                       <tr key={b.id} className="hover:bg-[#FAF7F2] transition-colors">
                         <td className="py-3.5 px-4 whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setInspectedBooking(b)}
-                            className="font-mono font-bold text-[#8C3949] hover:underline cursor-pointer"
-                          >
-                            {formatBookingCode(b.id)}
-                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setInspectedBooking(b)}
+                              className="font-mono font-bold text-[#8C3949] hover:underline cursor-pointer"
+                            >
+                              {formatBookingCode(b.id)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openInvoiceForBooking(b)}
+                              title="View / Download Invoice"
+                              className="p-1 rounded border border-[#D9C49C] bg-[#F9F1F2] text-[#8C3949] hover:bg-[#EFE2E4] cursor-pointer"
+                            >
+                              <FileText className="w-3 h-3" />
+                            </button>
+                          </div>
                         </td>
                         <td className="py-3.5 px-4">
                           <p className="font-medium text-[#241C1B]">{b.fullName}</p>
@@ -1685,6 +1752,8 @@ export function DatabasePortalPage() {
           </div>
         )}
       </section>
+
+      <InvoiceModal invoice={invoiceModalData} onClose={() => setInvoiceModalData(null)} />
     </div>
   );
 }

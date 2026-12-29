@@ -55,6 +55,17 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
 
   const isOutstationBooking = notes.startsWith('[OUTSTATION MARRIAGE BOOKING]');
   const isOwnerConfirmedEmail = stage === 'owner_confirmed';
+  const invoiceNumber = `INV-PBS-${bookingCode}`;
+  const serviceList = serviceName
+    .split(' • ')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const serviceDisplayText =
+    serviceList.length > 1 ? serviceList.join(', ') : serviceName;
+  const serviceDisplayHtml =
+    serviceList.length > 1
+      ? serviceList.map((item) => escapeHtml(item)).join('<br/>')
+      : escapeHtml(serviceName);
   const formattedPrice = `₹${Math.max(0, Number(servicePrice || 0)).toLocaleString('en-IN')} onwards`;
 
   const subject = isOwnerConfirmedEmail
@@ -74,8 +85,9 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
     ``,
     introLineText,
     ``,
+    `Invoice No.: ${invoiceNumber}`,
     `Booking ID: ${bookingCode}`,
-    `Service: ${serviceName}`,
+    `Service${serviceList.length > 1 ? 's' : ''}: ${serviceDisplayText}`,
     isOutstationBooking ? '' : `Starting Price: ${formattedPrice}`,
     `Date & Time: ${bookingDate} at ${timeSlot}`,
     `Phone: ${phone}`,
@@ -114,12 +126,16 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
           <p style="margin:0 0 10px 0;font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:#A68246;font-weight:700;">Appointment Details</p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;">
             <tr>
+              <td style="padding:5px 0;color:#5F4F4D;">Invoice No.</td>
+              <td style="padding:5px 0;text-align:right;font-weight:700;color:#241C1B;font-family:monospace;font-size:13px;">${escapeHtml(invoiceNumber)}</td>
+            </tr>
+            <tr>
               <td style="padding:5px 0;color:#5F4F4D;">Booking ID</td>
               <td style="padding:5px 0;text-align:right;font-weight:700;color:#8C3949;font-family:monospace;font-size:15px;">${escapeHtml(bookingCode)}</td>
             </tr>
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Service</td>
-              <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(serviceName)}</td>
+              <td style="padding:5px 0;color:#5F4F4D;vertical-align:top;">Service${serviceList.length > 1 ? `s (${serviceList.length})` : ''}</td>
+              <td style="padding:5px 0;text-align:right;font-weight:600;line-height:1.45;">${serviceDisplayHtml}</td>
             </tr>
             ${
               isOutstationBooking

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Calendar, Clock, ArrowRight, Copy, Check, CheckCircle2, MapPin } from 'lucide-react';
+import { Calendar, Clock, ArrowRight, Copy, Check, CheckCircle2, MapPin, FileText } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -13,6 +13,8 @@ import {
 } from '../lib/bookings';
 import { formatINR } from '../lib/constants';
 import { extractOutstationDetails } from '../lib/outstation';
+import { InvoiceData, getInvoiceNumber, parseServiceItems } from '../lib/invoice';
+import { InvoiceModal } from '../components/InvoiceModal';
 import { StatusLabel } from '../components/StatusLabel';
 
 export function MyBookingsPage() {
@@ -22,6 +24,7 @@ export function MyBookingsPage() {
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
   const [errorMsg, setErrorMsg] = useState('');
 
   const loadBookings = useCallback(async () => {
@@ -144,9 +147,28 @@ export function MyBookingsPage() {
               })}
             </span>
           </div>
-          <h3 className="font-serif text-xl font-semibold text-[#241C1B]">
-            {booking.serviceName}
-          </h3>
+          {(() => {
+            const items = booking.serviceName
+              .split(' • ')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            return items.length > 1 ? (
+              <div className="space-y-1">
+                <h3 className="font-serif text-lg font-semibold text-[#241C1B]">
+                  {items.length} Services Selected
+                </h3>
+                <ul className="text-xs text-[#4A3E3C] space-y-0.5 list-disc list-inside">
+                  {items.map((svc, i) => (
+                    <li key={`${svc}-${i}`}>{svc}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <h3 className="font-serif text-xl font-semibold text-[#241C1B]">
+                {booking.serviceName}
+              </h3>
+            );
+          })()}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F4F4D] tabular-nums pt-0.5">
             <span className="inline-flex items-center gap-1.5">
               <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
@@ -193,22 +215,66 @@ export function MyBookingsPage() {
           )}
         </div>
 
-        <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
+        <div className="flex md:flex-col items-center md:items-end justify-between gap-2.5 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
           {!outstation.isOutstation && (
             <span className="text-base font-semibold text-[#241C1B] tabular-nums">
               {formatINR(booking.servicePrice)} onwards
             </span>
           )}
-          {(booking.status === 'pending' || booking.status === 'confirmed') && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={cancellingId === booking.id}
-              onClick={() => handleCancel(booking.id, booking.sourceTable)}
-              className="px-3.5 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
+              onClick={() =>
+                setInvoiceModalData({
+                  bookingId: booking.id,
+                  bookingCode: code,
+                  invoiceNumber: getInvoiceNumber(booking.id),
+                  status: booking.status,
+                  customerName: booking.fullName,
+                  customerEmail: booking.customerEmail || user?.email,
+                  phone: booking.phone,
+                  bookingDate: booking.bookingDate,
+                  timeSlot: booking.timeSlot,
+                  createdAt: booking.createdAt,
+                  confirmedAt: booking.confirmedAt,
+                  completedAt: booking.completedAt,
+                  isOutstation: outstation.isOutstation,
+                  serviceNameRaw: booking.serviceName,
+                  servicePriceTotal: booking.servicePrice,
+                  items: parseServiceItems(
+                    booking.serviceName,
+                    booking.servicePrice,
+                    outstation.isOutstation
+                  ),
+                  notes: outstation.isOutstation ? outstation.customerNote : booking.notes,
+                  outstation: outstation.isOutstation
+                    ? {
+                        city: outstation.city,
+                        distanceLabel: outstation.distanceLabel,
+                        venueAddress: outstation.venueAddress,
+                        ceremonies: outstation.ceremonies,
+                        looksCount: outstation.looksCount,
+                        travelArrangement: outstation.travelArrangement,
+                      }
+                    : undefined,
+                })
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#241C1B] bg-[#F9F1F2] border border-[#C7A76C] rounded-md hover:bg-[#EFE2E4] transition-colors cursor-pointer"
             >
-              {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
+              <FileText className="w-3.5 h-3.5 text-[#8C3949]" />
+              <span>Invoice</span>
             </button>
-          )}
+            {(booking.status === 'pending' || booking.status === 'confirmed') && (
+              <button
+                type="button"
+                disabled={cancellingId === booking.id}
+                onClick={() => handleCancel(booking.id, booking.sourceTable)}
+                className="px-3.5 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}
+              </button>
+            )}
+          </div>
         </div>
       </motion.article>
     );
@@ -323,6 +389,8 @@ export function MyBookingsPage() {
           </>
         )}
       </section>
+
+      <InvoiceModal invoice={invoiceModalData} onClose={() => setInvoiceModalData(null)} />
     </div>
   );
 }
