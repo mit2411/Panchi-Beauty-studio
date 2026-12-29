@@ -112,24 +112,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signUpWithEmail = async (name: string, email: string, password: string) => {
     const client = requireSupabase();
+    const cleanEmail = email.trim();
+    const cleanName = name.trim();
     const { data, error } = await client.auth.signUp({
-      email: email.trim(),
+      email: cleanEmail,
       password,
       options: {
         data: {
-          full_name: name.trim(),
+          full_name: cleanName,
         },
       },
     });
     if (error) {
       throw new Error(error.message || 'Unable to create account.');
     }
+    // Supabase returns an empty identities array when the email is already registered
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error('An account with this email already exists. Please sign in or reset your password.');
+    }
     if (data.user && data.session) {
       await client.from('profiles').upsert(
         {
           id: data.user.id,
-          email: data.user.email ?? email.trim(),
-          full_name: name.trim(),
+          email: data.user.email ?? cleanEmail,
+          full_name: cleanName,
           role: 'customer',
         },
         { onConflict: 'id' }
