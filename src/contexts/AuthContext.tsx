@@ -16,6 +16,8 @@ interface AuthContextValue {
     user: User | null;
     needsEmailVerification: boolean;
   }>;
+  verifySignupOtp: (email: string, code: string, fullName?: string) => Promise<User>;
+  resendSignupOtp: (email: string) => Promise<void>;
   resetPasswordForEmail: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -147,6 +149,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const verifySignupOtp = async (email: string, code: string, fullName?: string) => {
+    const client = requireSupabase();
+    const cleanEmail = email.trim();
+    const cleanCode = code.replace(/\s+/g, '');
+    if (!cleanEmail) {
+      throw new Error('Email address is missing. Please sign up again.');
+    }
+    if (!/^\d{6,8}$/.test(cleanCode)) {
+      throw new Error('Please enter the 6 or 8-digit verification code sent to your email.');
+    }
+    const { data, error } = await client.auth.verifyOtp({
+      email: cleanEmail,
+      token: cleanCode,
+      type: 'signup',
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Invalid or expired verification code. Please try again.');
+    }
+    const resolvedName =
+      fullName?.trim() ||
+      (typeof data.user.user_metadata?.full_name === 'string'
+        ? data.user.user_metadata.full_name.trim()
+        : '');
+    await client.from('profiles').upsert(
+      {
+        id: data.user.id,
+        email: data.user.email ?? cleanEmail,
+        full_name: resolvedName,
+        role: 'customer',
+      },
+      { onConflict: 'id' }
+    );
+    return data.user;
+  };
+
+  const resendSignupOtp = async (email: string) => {
+    const client = requireSupabase();
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      throw new Error('Please enter your email address first.');
+    }
+    const { error } = await client.auth.resend({
+      type: 'signup',
+      email: cleanEmail,
+    });
+    if (error) {
+      throw new Error(error.message || 'Unable to resend verification code. Please wait a moment and try again.');
+    }
+  };
+
   const resetPasswordForEmail = async (email: string) => {
     const client = requireSupabase();
     const trimmed = email.trim();
@@ -199,6 +251,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearPasswordRecovery,
     signInWithEmail,
     signUpWithEmail,
+    verifySignupOtp,
+    resendSignupOtp,
     resetPasswordForEmail,
     updatePassword,
     signOut,

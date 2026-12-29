@@ -7,10 +7,18 @@ import { useToast } from '../contexts/ToastContext';
 import { STUDIO } from '../lib/constants';
 import { DEFAULT_SUPABASE_URL, isSupabaseConfigured } from '../lib/supabase';
 
-type AuthTab = 'login' | 'signup' | 'forgot';
+type AuthTab = 'login' | 'signup' | 'verify' | 'forgot';
 
 export function LoginPage() {
-  const { user, authReady, signInWithEmail, signUpWithEmail, resetPasswordForEmail } = useAuth();
+  const {
+    user,
+    authReady,
+    signInWithEmail,
+    signUpWithEmail,
+    verifySignupOtp,
+    resendSignupOtp,
+    resetPasswordForEmail,
+  } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -25,10 +33,23 @@ export function LoginPage() {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [pendingName, setPendingName] = useState('');
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [anonKeyInput, setAnonKeyInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [infoMsg, setInfoMsg] = useState('');
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (authReady && user) {
@@ -54,15 +75,24 @@ export function LoginPage() {
         }
         const result = await signUpWithEmail(fullName, email, password);
         if (result.needsEmailVerification) {
+          const cleanEmail = email.trim();
+          setPendingEmail(cleanEmail);
+          setPendingName(fullName.trim());
+          setOtpCode('');
+          setResendCooldown(60);
+          setTab('verify');
           setInfoMsg(
-            'Account created! Please confirm your email address using the link sent to your inbox, then sign in here.'
+            `We sent a verification code to ${cleanEmail}. Enter the code below (check spam folder too) to activate your account.`
           );
-          setTab('login');
-          showToast('Check your email to confirm your account.', 'info');
+          showToast('Verification code sent to your email!', 'info');
         } else {
           showToast('Account created! You can now book appointments.', 'success');
           navigate(safeRedirect, { replace: true });
         }
+      } else if (tab === 'verify') {
+        await verifySignupOtp(pendingEmail || email, otpCode, pendingName || fullName);
+        showToast('Email verified! Welcome to Panchi Beauty Studio.', 'success');
+        navigate(safeRedirect, { replace: true });
       } else {
         await resetPasswordForEmail(email);
         setInfoMsg(
@@ -72,15 +102,41 @@ export function LoginPage() {
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
-      if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('fetch')) {
+      const lower = msg.toLowerCase();
+      if (lower.includes('failed to fetch') || lower.includes('fetch')) {
         setErrorMsg(
           `Unable to reach Supabase (${DEFAULT_SUPABASE_URL}). Please verify your Supabase project is active and your VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in Vercel match Project Settings > API.`
+        );
+      } else if (tab === 'login' && lower.includes('email not confirmed')) {
+        const cleanEmail = email.trim();
+        setPendingEmail(cleanEmail);
+        setOtpCode('');
+        setTab('verify');
+        setInfoMsg(
+          `Your email (${cleanEmail}) is not verified yet. Enter your code below or tap "Resend Code" to get a new one.`
         );
       } else {
         setErrorMsg(msg);
       }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    const targetEmail = (pendingEmail || email).trim();
+    if (!targetEmail || resendCooldown > 0 || resending) return;
+    setErrorMsg('');
+    setResending(true);
+    try {
+      await resendSignupOtp(targetEmail);
+      setResendCooldown(60);
+      setInfoMsg(`A new verification code has been sent to ${targetEmail}. Please check your inbox and spam folder.`);
+      showToast('New verification code sent!', 'success');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Unable to resend verification code.');
+    } finally {
+      setResending(false);
     }
   };
 
@@ -126,11 +182,15 @@ export function LoginPage() {
                 ? 'Sign In'
                 : tab === 'signup'
                 ? 'Create Account'
+                : tab === 'verify'
+                ? 'Verify Email'
                 : 'Reset Password'}
             </h1>
             <p className="text-xs text-[#5F4F4D] leading-relaxed">
               {tab === 'forgot'
                 ? 'Enter your registered email address to receive a password reset link.'
+                : tab === 'verify'
+                ? `Enter the verification code sent to ${pendingEmail || email || 'your email'}.`
                 : 'Sign in with your email and password to book appointments and check your bookings.'}
             </p>
           </div>
@@ -174,7 +234,7 @@ export function LoginPage() {
           )}
 
           {/* Toggle tabs */}
-          {tab !== 'forgot' ? (
+          {tab === 'login' || tab === 'signup' ? (
             <div
               role="tablist"
               aria-label="Authentication mode"
@@ -220,14 +280,14 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setTab('login');
+                  setTab(tab === 'verify' ? 'signup' : 'login');
                   setErrorMsg('');
                   setInfoMsg('');
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to Sign In</span>
+                <span>{tab === 'verify' ? 'Change Email / Back to Sign Up' : 'Back to Sign In'}</span>
               </button>
             </div>
           )}
@@ -251,95 +311,149 @@ export function LoginPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {tab === 'signup' && (
-              <div>
-                <label
-                  htmlFor="auth-name"
-                  className="block text-xs font-medium text-[#241C1B] mb-1.5"
-                >
-                  Full Name
-                </label>
-                <input
-                  id="auth-name"
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
-                />
-              </div>
-            )}
-
-            <div>
-              <label
-                htmlFor="auth-email"
-                className="block text-xs font-medium text-[#241C1B] mb-1.5"
-              >
-                Email Address
-              </label>
-              <input
-                id="auth-email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
-              />
-            </div>
-
-            {tab !== 'forgot' && (
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
+            {tab === 'verify' ? (
+              <>
+                <div>
                   <label
-                    htmlFor="auth-password"
-                    className="block text-xs font-medium text-[#241C1B]"
+                    htmlFor="auth-otp"
+                    className="block text-xs font-medium text-[#241C1B] mb-1.5"
                   >
-                    Password
+                    Email Verification Code
                   </label>
-                  {tab === 'login' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTab('forgot');
-                        setErrorMsg('');
-                        setInfoMsg('');
-                      }}
-                      className="text-[11px] font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
-                    >
-                      Forgot Password?
-                    </button>
-                  )}
+                  <input
+                    id="auth-otp"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    required
+                    minLength={6}
+                    maxLength={8}
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
+                    placeholder="Enter 6–8 digit code"
+                    className="w-full px-3.5 py-3 text-center text-lg font-semibold tracking-[0.35em] rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                  />
+                  <p className="mt-1.5 text-[11px] text-[#8C7A77] text-center">
+                    Check your inbox and spam/junk folder for the code from Supabase.
+                  </p>
                 </div>
-                <input
-                  id="auth-password"
-                  type="password"
-                  required
-                  minLength={6}
-                  autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimum 6 characters"
-                  className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
-                />
-              </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
-            >
-              {submitting
-                ? 'Please wait...'
-                : tab === 'login'
-                ? 'Sign In'
-                : tab === 'signup'
-                ? 'Create Account'
-                : 'Send Password Reset Link'}
-            </button>
+                <button
+                  type="submit"
+                  disabled={submitting || otpCode.length < 6}
+                  className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
+                >
+                  {submitting ? 'Verifying...' : 'Verify & Activate Account'}
+                </button>
+
+                <div className="text-center pt-1">
+                  <button
+                    type="button"
+                    disabled={resending || resendCooldown > 0}
+                    onClick={handleResendOtp}
+                    className="text-xs font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 disabled:text-[#8C7A77] disabled:no-underline cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    {resending
+                      ? 'Sending new code...'
+                      : resendCooldown > 0
+                      ? `Resend Code in ${resendCooldown}s`
+                      : 'Resend Verification Code'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                {tab === 'signup' && (
+                  <div>
+                    <label
+                      htmlFor="auth-name"
+                      className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                    >
+                      Full Name
+                    </label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      required
+                      value={fullName}
+                      onChange={(e) => setFullName(e.target.value)}
+                      placeholder="Enter your full name"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label
+                    htmlFor="auth-email"
+                    className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                  />
+                </div>
+
+                {tab !== 'forgot' && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-xs font-medium text-[#241C1B]"
+                      >
+                        Password
+                      </label>
+                      {tab === 'login' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTab('forgot');
+                            setErrorMsg('');
+                            setInfoMsg('');
+                          }}
+                          className="text-[11px] font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
+                        >
+                          Forgot Password?
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="auth-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
+                >
+                  {submitting
+                    ? 'Please wait...'
+                    : tab === 'login'
+                    ? 'Sign In'
+                    : tab === 'signup'
+                    ? 'Create Account'
+                    : 'Send Password Reset Link'}
+                </button>
+              </>
+            )}
           </form>
         </motion.div>
       </div>
