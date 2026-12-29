@@ -20,6 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   createBooking,
+  createOutstationBooking,
   formatBookingCode,
   sendBookingConfirmationEmail,
 } from '../lib/bookings';
@@ -33,19 +34,21 @@ import {
   TRAVEL_ARRANGEMENTS,
   TravelArrangementId,
   calculateOutstationEstimate,
-  parseOutstationNotes,
+  extractOutstationDetails,
   serializeOutstationNotes,
 } from '../lib/outstation';
 
 type BookingMode = 'studio' | 'outstation';
 
-export function BookingPage() {
+export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {}) {
   const { user, session } = useAuth();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialMode: BookingMode =
-    searchParams.get('mode') === 'outstation' ? 'outstation' : 'studio';
+    searchParams.get('mode') === 'outstation' || defaultMode === 'outstation'
+      ? 'outstation'
+      : 'studio';
 
   const initialServiceId = useMemo(() => {
     const requested = searchParams.get('service');
@@ -95,6 +98,16 @@ export function BookingPage() {
     bookingDate: string;
     timeSlot: string;
     notes: string;
+    outstationMeta?: {
+      destinationCity: string;
+      approxKm: string;
+      distanceBand: string;
+      venueAddress: string;
+      ceremonies: string[];
+      looksCount: number;
+      travelArrangement: string;
+      travelAllowance: number;
+    };
     emailSent: boolean;
     emailNote?: string;
   } | null>(null);
@@ -164,51 +177,76 @@ export function BookingPage() {
       return;
     }
 
-    let finalNotes = notes;
-    let priceOverride: number | undefined;
-
-    if (mode === 'outstation') {
-      if (destCity.trim().length < 2) {
-        setErrorMsg('Please enter the destination city or town for the marriage venue.');
-        return;
-      }
-      if (venueAddress.trim().length < 5) {
-        setErrorMsg('Please enter the wedding venue / hotel / banquet address.');
-        return;
-      }
-      if (ceremonies.length === 0) {
-        setErrorMsg('Please select at least one wedding ceremony.');
-        return;
-      }
-
-      priceOverride = outstationEstimate.totalEstimate;
-      finalNotes = serializeOutstationNotes({
-        city: destCity,
-        approxKm,
-        tierId: distanceTierId,
-        venueAddress,
-        ceremonies,
-        looksCount,
-        travelArrangement,
-        estimatedTotal: outstationEstimate.totalEstimate,
-        travelAllowance: outstationEstimate.travelAllowance,
-        customerNote: notes,
-      });
-    }
-
     setSubmitting(true);
     try {
-      const saved = await createBooking({
-        userId: user.id,
-        customerEmail: user.email,
-        fullName,
-        phone,
-        service: selectedService,
-        servicePriceOverride: priceOverride,
-        bookingDate,
-        timeSlot,
-        notes: finalNotes,
-      });
+      let saved;
+      if (mode === 'outstation') {
+        if (destCity.trim().length < 2) {
+          setErrorMsg('Please enter the destination city or town for the marriage venue.');
+          setSubmitting(false);
+          return;
+        }
+        if (venueAddress.trim().length < 5) {
+          setErrorMsg('Please enter the wedding venue / hotel / banquet address.');
+          setSubmitting(false);
+          return;
+        }
+        if (ceremonies.length === 0) {
+          setErrorMsg('Please select at least one wedding ceremony.');
+          setSubmitting(false);
+          return;
+        }
+
+        const fallbackNotes = serializeOutstationNotes({
+          city: destCity,
+          approxKm,
+          tierId: distanceTierId,
+          venueAddress,
+          ceremonies,
+          looksCount,
+          travelArrangement,
+          estimatedTotal: outstationEstimate.totalEstimate,
+          travelAllowance: outstationEstimate.travelAllowance,
+          customerNote: notes,
+        });
+
+        const travelLabel =
+          TRAVEL_ARRANGEMENTS.find((t) => t.id === travelArrangement)?.label ||
+          TRAVEL_ARRANGEMENTS[0].label;
+
+        saved = await createOutstationBooking({
+          userId: user.id,
+          customerEmail: user.email,
+          fullName,
+          phone,
+          service: selectedService,
+          basePrice: selectedService.price,
+          looksCount,
+          travelAllowance: outstationEstimate.travelAllowance,
+          estimatedTotal: outstationEstimate.totalEstimate,
+          destinationCity: destCity,
+          approxKm,
+          distanceBand: outstationEstimate.tier.label,
+          venueAddress,
+          ceremonies,
+          travelArrangement: travelLabel,
+          bookingDate,
+          timeSlot,
+          clientNotes: notes,
+          fallbackSerializedNotes: fallbackNotes,
+        });
+      } else {
+        saved = await createBooking({
+          userId: user.id,
+          customerEmail: user.email,
+          fullName,
+          phone,
+          service: selectedService,
+          bookingDate,
+          timeSlot,
+          notes,
+        });
+      }
 
       const emailResult = await sendBookingConfirmationEmail({
         accessToken: session?.access_token,
@@ -223,6 +261,7 @@ export function BookingPage() {
         bookingDate: saved.bookingDate,
         timeSlot: saved.timeSlot,
         notes: saved.notes,
+        outstationMeta: saved.outstationMeta,
         emailSent: emailResult.sent,
         emailNote: emailResult.sent
           ? `Confirmation email sent to ${user.email}`
@@ -247,7 +286,7 @@ export function BookingPage() {
 
   const bookingCode = confirmedRef ? formatBookingCode(confirmedRef.id) : '';
   const confirmedOutstation = confirmedRef
-    ? parseOutstationNotes(confirmedRef.notes)
+    ? extractOutstationDetails(confirmedRef)
     : null;
 
   const copyBookingCode = () => {

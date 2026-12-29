@@ -78,7 +78,12 @@ export function Footer() {
             </li>
             <li>
               <Link to="/admin" className="hover:text-[#FAF7F2] transition-colors">
-                Admin Portal
+                Admin Portal (Booking ID)
+              </Link>
+            </li>
+            <li>
+              <Link to="/database" className="hover:text-[#FAF7F2] transition-colors">
+                Database Portal
               </Link>
             </li>
           </ul>

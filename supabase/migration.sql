@@ -188,17 +188,229 @@ select * from public.bookings
 where status = 'completed'
 order by coalesce(completed_at, created_at) desc;
 
+-- 6b. Dedicated Long-Distance / Outstation Marriage Appointments table
+create table if not exists public.outstation_bookings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  customer_email text default '',
+  full_name text not null,
+  phone text not null,
+  service_name text not null,
+  base_price numeric not null default 0 check (base_price >= 0),
+  looks_count integer not null default 1 check (looks_count >= 1),
+  travel_allowance numeric not null default 0 check (travel_allowance >= 0),
+  service_price numeric not null check (service_price >= 0),
+  destination_city text not null,
+  approx_km text default '',
+  distance_band text not null,
+  venue_address text not null,
+  ceremonies text[] not null default '{}',
+  travel_arrangement text not null,
+  booking_date date not null,
+  time_slot text not null,
+  notes text default '',
+  status text not null default 'pending' check (status in ('pending', 'confirmed', 'completed', 'cancelled')),
+  completed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+alter table public.outstation_bookings enable row level security;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'outstation_bookings' and policyname = 'insert_own_outstation_booking') then
+    create policy "insert_own_outstation_booking" on public.outstation_bookings for insert to authenticated with check (auth.uid() = user_id and status = 'pending');
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'outstation_bookings' and policyname = 'select_own_outstation_booking') then
+    create policy "select_own_outstation_booking" on public.outstation_bookings for select to authenticated using (auth.uid() = user_id or public.is_studio_admin());
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'outstation_bookings' and policyname = 'customer_cancel_own_outstation_booking') then
+    create policy "customer_cancel_own_outstation_booking" on public.outstation_bookings for update to authenticated using (auth.uid() = user_id and status in ('pending', 'confirmed')) with check (auth.uid() = user_id and status = 'cancelled');
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'outstation_bookings' and policyname = 'admin_update_outstation_bookings') then
+    create policy "admin_update_outstation_bookings" on public.outstation_bookings for update to authenticated using (public.is_studio_admin()) with check (public.is_studio_admin());
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'outstation_bookings' and policyname = 'admin_delete_outstation_bookings') then
+    create policy "admin_delete_outstation_bookings" on public.outstation_bookings for delete to authenticated using (public.is_studio_admin());
+  end if;
+end $$;
+
+drop trigger if exists trg_outstation_completion_timestamp on public.outstation_bookings;
+create trigger trg_outstation_completion_timestamp
+before insert or update on public.outstation_bookings
+for each row execute function public.handle_booking_completion();
+
+create or replace view public.active_outstation_bookings_view as
+select * from public.outstation_bookings
+where status in ('pending', 'confirmed')
+order by booking_date asc, created_at desc;
+
+create or replace view public.completed_outstation_bookings_view as
+select * from public.outstation_bookings
+where status = 'completed'
+order by coalesce(completed_at, created_at) desc;
+
+-- 6c. Reception Desk Single Booking ID Verification RPC (No Owner Password needed at Reception)
+create or replace function public.lookup_reception_booking(p_code text)
+returns table (
+  booking_id uuid,
+  booking_code text,
+  booking_kind text,
+  full_name text,
+  service_name text,
+  service_price numeric,
+  booking_date date,
+  time_slot text,
+  status text,
+  completed_at timestamptz,
+  created_at timestamptz,
+  destination_city text,
+  distance_band text,
+  venue_address text,
+  ceremonies text[],
+  looks_count integer,
+  travel_arrangement text,
+  notes text
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  cleaned text := upper(regexp_replace(coalesce(p_code, ''), '^(#|PB-)', '', 'i'));
+  hex8 text;
+begin
+  cleaned := trim(cleaned);
+  if cleaned ~* '^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$' then
+    return query
+      select
+        b.id,
+        upper(substr(replace(b.id::text, '-', ''), 1, 8)),
+        'studio'::text,
+        b.full_name,
+        b.service_name,
+        b.service_price,
+        b.booking_date,
+        b.time_slot,
+        b.status,
+        b.completed_at,
+        b.created_at,
+        null::text,
+        null::text,
+        null::text,
+        null::text[],
+        1::integer,
+        null::text,
+        b.notes
+      from public.bookings b
+      where b.id = cleaned::uuid
+      limit 1;
+
+    if not found then
+      return query
+        select
+          o.id,
+          upper(substr(replace(o.id::text, '-', ''), 1, 8)),
+          'outstation'::text,
+          o.full_name,
+          o.service_name,
+          o.service_price,
+          o.booking_date,
+          o.time_slot,
+          o.status,
+          o.completed_at,
+          o.created_at,
+          o.destination_city,
+          o.distance_band,
+          o.venue_address,
+          o.ceremonies,
+          o.looks_count,
+          o.travel_arrangement,
+          o.notes
+        from public.outstation_bookings o
+        where o.id = cleaned::uuid
+        limit 1;
+    end if;
+    return;
+  end if;
+
+  hex8 := upper(substr(replace(cleaned, '-', ''), 1, 8));
+  if length(hex8) <> 8 or hex8 !~ '^[0-9A-F]{8}$' then
+    return;
+  end if;
+
+  return query
+    select
+      b.id,
+      upper(substr(replace(b.id::text, '-', ''), 1, 8)),
+      'studio'::text,
+      b.full_name,
+      b.service_name,
+      b.service_price,
+      b.booking_date,
+      b.time_slot,
+      b.status,
+      b.completed_at,
+      b.created_at,
+      null::text,
+      null::text,
+      null::text,
+      null::text[],
+      1::integer,
+      null::text,
+      b.notes
+    from public.bookings b
+    where upper(substr(replace(b.id::text, '-', ''), 1, 8)) = hex8
+    limit 1;
+
+  if not found then
+    return query
+      select
+        o.id,
+        upper(substr(replace(o.id::text, '-', ''), 1, 8)),
+        'outstation'::text,
+        o.full_name,
+        o.service_name,
+        o.service_price,
+        o.booking_date,
+        o.time_slot,
+        o.status,
+        o.completed_at,
+        o.created_at,
+        o.destination_city,
+        o.distance_band,
+        o.venue_address,
+        o.ceremonies,
+        o.looks_count,
+        o.travel_arrangement,
+        o.notes
+      from public.outstation_bookings o
+      where upper(substr(replace(o.id::text, '-', ''), 1, 8)) = hex8
+      limit 1;
+  end if;
+end;
+$$;
+
 -- 7. Explicit table & schema GRANTs (prevents "permission denied for table ..." errors)
 grant usage on schema public to anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.bookings to authenticated;
 grant select on public.active_bookings_view to authenticated;
 grant select on public.completed_bookings_view to authenticated;
+grant select, insert, update, delete on public.outstation_bookings to authenticated;
+grant select on public.active_outstation_bookings_view to authenticated;
+grant select on public.completed_outstation_bookings_view to authenticated;
 grant select, insert on public.reviews to anon, authenticated;
 grant delete on public.reviews to authenticated;
 grant select on public.services to anon, authenticated;
 grant insert, update, delete on public.services to authenticated;
 grant execute on function public.is_studio_admin() to anon, authenticated;
+grant execute on function public.lookup_reception_booking(text) to anon, authenticated;
 
 -- Seed all 100 services
 insert into public.services (id, sort_order, category, name, price, description) values

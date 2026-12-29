@@ -6,12 +6,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
   BookingRecord,
+  BookingSourceTable,
   cancelOwnBooking,
   fetchUserBookings,
   formatBookingCode,
 } from '../lib/bookings';
 import { formatINR } from '../lib/constants';
-import { parseOutstationNotes } from '../lib/outstation';
+import { extractOutstationDetails } from '../lib/outstation';
 import { StatusLabel } from '../components/StatusLabel';
 
 export function MyBookingsPage() {
@@ -62,10 +63,10 @@ export function MyBookingsPage() {
     [bookings]
   );
 
-  const handleCancel = async (bookingId: string) => {
+  const handleCancel = async (bookingId: string, sourceTable: BookingSourceTable) => {
     setCancellingId(bookingId);
     try {
-      await cancelOwnBooking(bookingId);
+      await cancelOwnBooking(bookingId, sourceTable);
       setBookings((prev) =>
         prev.map((item) => (item.id === bookingId ? { ...item, status: 'cancelled' } : item))
       );
@@ -93,7 +94,7 @@ export function MyBookingsPage() {
   const renderCard = (booking: BookingRecord, index: number) => {
     const code = formatBookingCode(booking.id);
     const isCompleted = booking.status === 'completed';
-    const outstation = parseOutstationNotes(booking.notes);
+    const outstation = extractOutstationDetails(booking);
     return (
       <motion.article
         key={booking.id}
@@ -190,7 +191,7 @@ export function MyBookingsPage() {
             <button
               type="button"
               disabled={cancellingId === booking.id}
-              onClick={() => handleCancel(booking.id)}
+              onClick={() => handleCancel(booking.id, booking.sourceTable)}
               className="px-3.5 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {cancellingId === booking.id ? 'Cancelling...' : 'Cancel Booking'}

@@ -19,6 +19,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { BookingPage } from './pages/BookingPage';
 import { MyBookingsPage } from './pages/MyBookingsPage';
 import { AdminPage } from './pages/AdminPage';
+import { DatabasePortalPage } from './pages/DatabasePortalPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -71,6 +72,14 @@ function AnimatedRoutes() {
             }
           />
           <Route
+            path="/long-distance"
+            element={
+              <ProtectedRoute>
+                <BookingPage defaultMode="outstation" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
             path="/my-bookings"
             element={
               <ProtectedRoute>
@@ -79,6 +88,7 @@ function AnimatedRoutes() {
             }
           />
           <Route path="/admin" element={<AdminPage />} />
+          <Route path="/database" element={<DatabasePortalPage />} />
           <Route path="*" element={<HomePage />} />
         </Routes>
       </motion.div>

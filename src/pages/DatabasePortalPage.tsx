@@ -1,0 +1,1500 @@
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Database,
+  Lock,
+  LogOut,
+  RefreshCw,
+  Search,
+  X,
+  CheckCircle2,
+  Calendar,
+  Clock,
+  Phone,
+  Mail,
+  MapPin,
+  Download,
+  Eye,
+  EyeOff,
+  Users,
+  Scissors,
+  Star,
+  Trash2,
+  Send,
+  FileSearch,
+  Copy,
+  Check,
+  ShieldCheck,
+} from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import {
+  BookingRecord,
+  BookingSourceTable,
+  ProfileRecord,
+  fetchAllBookings,
+  fetchAllProfiles,
+  fetchLiveServices,
+  formatBookingCode,
+  normalizeBookingQueryCode,
+  sendBookingConfirmationEmail,
+  updateBookingStatus,
+} from '../lib/bookings';
+import { extractOutstationDetails } from '../lib/outstation';
+import { ReviewRecord, deleteReview, fetchReviews } from '../lib/reviews';
+import { SERVICES, StudioService } from '../lib/services';
+import { createEphemeralClient } from '../lib/supabase';
+import {
+  ADMIN_EMAILS,
+  BookingStatus,
+  STUDIO,
+  formatINR,
+  getTodayISO,
+} from '../lib/constants';
+import { StatusLabel } from '../components/StatusLabel';
+
+type DbTab = 'active' | 'completed' | 'all' | 'profiles' | 'services' | 'reviews';
+
+const STATUS_OPTIONS: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
+
+export function DatabasePortalPage() {
+  const { user, session, authReady, isAdmin, signInWithEmail, signOut } = useAuth();
+  const { showToast } = useToast();
+  const navigate = useNavigate();
+
+  // Strictly locked every time /database is opened until Owner's Supabase password is entered
+  const [vaultUnlocked, setVaultUnlocked] = useState(false);
+  const [ownerEmail, setOwnerEmail] = useState(
+    () => (user?.email && isAdmin ? user.email : ADMIN_EMAILS[0] || STUDIO.email)
+  );
+  const [supabasePassword, setSupabasePassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState('');
+
+  // Database Explorer State
+  const [activeTab, setActiveTab] = useState<DbTab>('active');
+  const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [profiles, setProfiles] = useState<ProfileRecord[]>([]);
+  const [services, setServices] = useState<StudioService[]>(SERVICES);
+  const [servicesFromDb, setServicesFromDb] = useState(false);
+  const [reviews, setReviews] = useState<ReviewRecord[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  // Filters
+  const [search, setSearch] = useState('');
+  const [dateFilter, setDateFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState<BookingStatus | 'all'>('all');
+  const [onlyOutstation, setOnlyOutstation] = useState(false);
+  const [serviceCategoryFilter, setServiceCategoryFilter] = useState<string>('All');
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
+  const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
+  const [inspectedBooking, setInspectedBooking] = useState<BookingRecord | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (user?.email && isAdmin) {
+      setOwnerEmail(user.email);
+    }
+  }, [user, isAdmin]);
+
+  const loadDatabase = useCallback(async () => {
+    if (!vaultUnlocked || !user || !isAdmin) return;
+    setLoading(true);
+    setErrorMsg('');
+    try {
+      const [allBookings, allProfiles, allReviews, dbServices] = await Promise.all([
+        fetchAllBookings(),
+        fetchAllProfiles(),
+        fetchReviews(300),
+        fetchLiveServices(),
+      ]);
+      setBookings(allBookings);
+      setProfiles(allProfiles);
+      setReviews(allReviews);
+      if (dbServices && dbServices.length > 0) {
+        setServices(dbServices);
+        setServicesFromDb(true);
+      } else {
+        setServices(SERVICES);
+        setServicesFromDb(false);
+      }
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error ? error.message : 'Unable to fetch Supabase database tables.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [vaultUnlocked, user, isAdmin]);
+
+  useEffect(() => {
+    if (authReady && vaultUnlocked && user && isAdmin) {
+      loadDatabase();
+    }
+  }, [authReady, vaultUnlocked, user, isAdmin, loadDatabase]);
+
+  const handleUnlockDatabase = async (e: FormEvent) => {
+    e.preventDefault();
+    setUnlockError('');
+
+    const cleanEmail = ownerEmail.trim().toLowerCase();
+    if (!cleanEmail) {
+      setUnlockError('Please enter your Owner Supabase Email ID.');
+      return;
+    }
+    if (!supabasePassword) {
+      setUnlockError('Please enter your Supabase account password.');
+      return;
+    }
+
+    setUnlocking(true);
+    try {
+      // Directly verify Owner's Supabase password against Supabase Auth
+      const verifier = createEphemeralClient();
+      const { data: verifiedData, error: verifyErr } = await verifier.auth.signInWithPassword({
+        email: cleanEmail,
+        password: supabasePassword,
+      });
+
+      if (verifyErr || !verifiedData.user) {
+        throw new Error(verifyErr?.message || 'Incorrect Supabase password for this Owner account.');
+      }
+
+      // Confirm Owner permission (email allowlist OR role='admin' in profiles)
+      let ownerVerified = ADMIN_EMAILS.includes(cleanEmail);
+      if (!ownerVerified) {
+        const { data: prof } = await verifier
+          .from('profiles')
+          .select('role')
+          .eq('id', verifiedData.user.id)
+          .maybeSingle();
+        if (prof && (prof as { role?: string }).role === 'admin') {
+          ownerVerified = true;
+        }
+      }
+      await verifier.auth.signOut().catch(() => {});
+
+      if (!ownerVerified) {
+        throw new Error('Access denied: Only the Studio Owner Supabase account can unlock this Database Portal.');
+      }
+
+      // Ensure active session is signed in as Owner so RLS permits reading all Supabase tables
+      if (!user || user.email?.toLowerCase() !== cleanEmail) {
+        await signInWithEmail(cleanEmail, supabasePassword);
+      }
+
+      setSupabasePassword('');
+      setVaultUnlocked(true);
+      showToast('Database Portal unlocked!', 'success');
+    } catch (error) {
+      setUnlockError(
+        error instanceof Error ? error.message : 'Unable to verify Supabase password.'
+      );
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  const handleLockVault = () => {
+    setVaultUnlocked(false);
+    setSupabasePassword('');
+    setInspectedBooking(null);
+    showToast('Database Portal locked.', 'info');
+  };
+
+  const handleLogout = async () => {
+    setVaultUnlocked(false);
+    await signOut();
+    showToast('Signed out of Database Portal.', 'info');
+    navigate('/');
+  };
+
+  const todayISO = getTodayISO();
+
+  const profileEmails = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const p of profiles) {
+      if (p.id && p.email) map[p.id] = p.email;
+    }
+    return map;
+  }, [profiles]);
+
+  const stats = useMemo(() => {
+    const activeCount = bookings.filter(
+      (b) => b.status === 'pending' || b.status === 'confirmed'
+    ).length;
+    const todayCount = bookings.filter(
+      (b) => b.bookingDate === todayISO && b.status !== 'cancelled'
+    ).length;
+    const completedCount = bookings.filter((b) => b.status === 'completed').length;
+    const completedRevenue = bookings
+      .filter((b) => b.status === 'completed')
+      .reduce((sum, b) => sum + b.servicePrice, 0);
+    const outstationCount = bookings.filter(
+      (b) => extractOutstationDetails(b).isOutstation
+    ).length;
+    return {
+      totalBookings: bookings.length,
+      activeCount,
+      todayCount,
+      completedCount,
+      completedRevenue,
+      outstationCount,
+    };
+  }, [bookings, todayISO]);
+
+  const filterBookingList = useCallback(
+    (list: BookingRecord[]) => {
+      const q = search.trim().toLowerCase();
+      const normQ = normalizeBookingQueryCode(search);
+      return list.filter((b) => {
+        const outDetails = extractOutstationDetails(b);
+        if (onlyOutstation && !outDetails.isOutstation) return false;
+        if (dateFilter && b.bookingDate !== dateFilter) return false;
+        if (q) {
+          const code = formatBookingCode(b.id).toLowerCase();
+          const email = (b.customerEmail || profileEmails[b.userId] || '').toLowerCase();
+          const hit =
+            code.includes(normQ) ||
+            b.id.toLowerCase().includes(normQ) ||
+            b.fullName.toLowerCase().includes(q) ||
+            b.phone.toLowerCase().includes(q) ||
+            email.includes(q) ||
+            b.serviceName.toLowerCase().includes(q) ||
+            outDetails.city.toLowerCase().includes(q) ||
+            b.notes.toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      });
+    },
+    [dateFilter, onlyOutstation, profileEmails, search]
+  );
+
+  const activeBookings = useMemo(
+    () =>
+      filterBookingList(
+        bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed')
+      ),
+    [bookings, filterBookingList]
+  );
+
+  const completedBookings = useMemo(
+    () =>
+      filterBookingList(bookings.filter((b) => b.status === 'completed')).sort((a, b) => {
+        const ta = new Date(a.completedAt || a.createdAt).getTime();
+        const tb = new Date(b.completedAt || b.createdAt).getTime();
+        return tb - ta;
+      }),
+    [bookings, filterBookingList]
+  );
+
+  const allFilteredBookings = useMemo(
+    () =>
+      filterBookingList(
+        statusFilter === 'all' ? bookings : bookings.filter((b) => b.status === statusFilter)
+      ),
+    [bookings, filterBookingList, statusFilter]
+  );
+
+  const filteredProfiles = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return profiles;
+    return profiles.filter(
+      (p) =>
+        p.email.toLowerCase().includes(q) ||
+        p.fullName.toLowerCase().includes(q) ||
+        p.role.toLowerCase().includes(q)
+    );
+  }, [profiles, search]);
+
+  const serviceCategories = useMemo(
+    () => Array.from(new Set(services.map((s) => s.category))),
+    [services]
+  );
+
+  const filteredServices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return services.filter((s) => {
+      if (serviceCategoryFilter !== 'All' && s.category !== serviceCategoryFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        s.description.toLowerCase().includes(q)
+      );
+    });
+  }, [services, serviceCategoryFilter, search]);
+
+  const handleStatusChange = async (
+    bookingId: string,
+    nextStatus: BookingStatus,
+    sourceTable: BookingSourceTable = 'bookings'
+  ) => {
+    setUpdatingId(bookingId);
+    try {
+      const completedTimestamp = await updateBookingStatus(bookingId, nextStatus, sourceTable);
+      setBookings((prev) =>
+        prev.map((item) =>
+          item.id === bookingId
+            ? {
+                ...item,
+                status: nextStatus,
+                completedAt: nextStatus === 'completed' ? completedTimestamp : null,
+              }
+            : item
+        )
+      );
+      setInspectedBooking((prev) =>
+        prev && prev.id === bookingId
+          ? {
+              ...prev,
+              status: nextStatus,
+              completedAt: nextStatus === 'completed' ? completedTimestamp : null,
+            }
+          : prev
+      );
+      showToast(
+        nextStatus === 'completed'
+          ? 'Marked Completed ✓!'
+          : `Status updated to ${nextStatus}.`,
+        'success'
+      );
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Unable to update status.',
+        'error'
+      );
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleSendBookingMail = async (booking: BookingRecord, targetEmail: string) => {
+    if (!targetEmail) {
+      showToast('No email address recorded for this booking.', 'error');
+      return;
+    }
+    setResendingEmailId(booking.id);
+    try {
+      const res = await sendBookingConfirmationEmail({
+        accessToken: session?.access_token,
+        booking,
+        recipientEmail: targetEmail,
+      });
+      if (res.sent) {
+        showToast(`Confirmation email sent to ${targetEmail}`, 'success');
+      } else {
+        showToast(
+          res.message || res.error || 'Email service not configured yet.',
+          'info'
+        );
+      }
+    } finally {
+      setResendingEmailId(null);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId: string) => {
+    setDeletingReviewId(reviewId);
+    try {
+      await deleteReview(reviewId);
+      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      showToast('Review deleted.', 'info');
+    } catch {
+      showToast('Could not delete review.', 'error');
+    } finally {
+      setDeletingReviewId(null);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Booking Code',
+      'UUID',
+      'Customer Name',
+      'Phone',
+      'Customer Email',
+      'Service',
+      'Price INR',
+      'Date',
+      'Time Slot',
+      'Status',
+      'Notes',
+      'Created At',
+      'Completed At',
+    ];
+    const escapeCsv = (val: unknown) =>
+      `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' | ')}"`;
+
+    const rows = allFilteredBookings.map((b) => [
+      formatBookingCode(b.id),
+      b.id,
+      b.fullName,
+      b.phone,
+      b.customerEmail || profileEmails[b.userId] || '',
+      b.serviceName,
+      b.servicePrice,
+      b.bookingDate,
+      b.timeSlot,
+      b.status,
+      b.notes,
+      b.createdAt,
+      b.completedAt || '',
+    ]);
+
+    const csv = [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join(
+      '\n'
+    );
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `panchi-studio-bookings-${getTodayISO()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${allFilteredBookings.length} booking records.`, 'success');
+  };
+
+  const handleCopyText = (key: string, text: string, label: string) => {
+    if (!navigator.clipboard) return;
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopiedKey(key);
+        showToast(`${label} copied!`, 'success');
+        setTimeout(() => setCopiedKey(null), 1800);
+      })
+      .catch(() => {});
+  };
+
+  if (!authReady) {
+    return (
+      <div className="max-w-4xl mx-auto px-5 sm:px-8 py-24">
+        <div className="h-64 rounded-xl bg-[#F9F1F2] border border-[#E5D5C5] animate-pulse" />
+      </div>
+    );
+  }
+
+  // Vault Password Lock Gate (ALWAYS required — NO Forgot Password option)
+  if (!vaultUnlocked || !user || !isAdmin) {
+    return (
+      <div className="bg-[#181312] min-h-[85vh] flex items-center justify-center px-5 sm:px-8 py-14 text-[#FAF7F2]">
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
+          className="max-w-md w-full bg-[#221B1A] border border-[#C7A76C]/45 rounded-xl p-8 shadow-xl space-y-6"
+        >
+          <div className="text-center space-y-2.5">
+            <div className="w-14 h-14 rounded-xl bg-[#181312] border border-[#C7A76C] mx-auto flex items-center justify-center text-[#D9B97D] shadow-xs">
+              <Database className="w-7 h-7" />
+            </div>
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-[0.16em] uppercase text-[#D9B97D]">
+              <Lock className="w-3.5 h-3.5" />
+              <span>Supabase Master Vault</span>
+            </p>
+            <h1 className="font-serif text-3xl font-semibold text-[#FAF7F2]">
+              Owner Database Portal
+            </h1>
+            <p className="text-xs text-[#CEC2BE] leading-relaxed">
+              Enter your Studio Owner Supabase password to view all bookings, registered users,
+              services, outstation schedules, revenue, and reviews.
+            </p>
+          </div>
+
+          {unlockError && (
+            <div
+              role="alert"
+              className="rounded-md border border-[#E6C5CB]/40 bg-[#4A1C24] px-4 py-3 text-xs text-[#FADBD8]"
+            >
+              {unlockError}
+            </div>
+          )}
+
+          <form onSubmit={handleUnlockDatabase} className="space-y-4">
+            <div>
+              <label
+                htmlFor="db-owner-email"
+                className="block text-xs font-medium text-[#E5D5C5] mb-1.5"
+              >
+                Owner Supabase Email
+              </label>
+              <input
+                id="db-owner-email"
+                type="email"
+                required
+                autoComplete="username"
+                value={ownerEmail}
+                onChange={(e) => setOwnerEmail(e.target.value)}
+                placeholder={STUDIO.email}
+                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#C7A76C]/35 bg-[#181312] text-[#FAF7F2] focus:outline-none focus:border-[#D9B97D]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="db-supabase-password"
+                className="block text-xs font-medium text-[#E5D5C5] mb-1.5"
+              >
+                Supabase Password
+              </label>
+              <div className="relative">
+                <input
+                  id="db-supabase-password"
+                  type={showPass ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={supabasePassword}
+                  onChange={(e) => setSupabasePassword(e.target.value)}
+                  placeholder="Enter your Supabase password"
+                  className="w-full pl-3.5 pr-10 py-2.5 text-sm rounded-md border border-[#C7A76C]/35 bg-[#181312] text-[#FAF7F2] focus:outline-none focus:border-[#D9B97D]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass((p) => !p)}
+                  aria-label={showPass ? 'Hide password' : 'Show password'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#CEC2BE] hover:text-white cursor-pointer"
+                >
+                  {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={unlocking}
+              className="w-full py-2.5 px-5 text-sm font-semibold text-[#181312] bg-[#D9B97D] rounded-md hover:bg-[#C7A76C] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
+            >
+              {unlocking ? 'Verifying Supabase Password...' : 'Open Database Portal'}
+            </button>
+          </form>
+
+          <div className="pt-2 border-t border-white/10 flex items-center justify-between text-xs text-[#ACA09C]">
+            <Link to="/admin" className="hover:text-[#D9B97D] transition-colors">
+              Booking ID Portal →
+            </Link>
+            <Link to="/" className="hover:text-[#D9B97D] transition-colors">
+              Back to Home
+            </Link>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-[#FAF7F2] min-h-[85vh]">
+      {/* Header */}
+      <section className="bg-[#181312] text-[#FAF7F2] border-b border-[#C7A76C]/40">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 py-9 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-xl bg-[#221B1A] border border-[#C7A76C] flex items-center justify-center text-[#D9B97D] shrink-0">
+              <Database className="w-6 h-6" />
+            </div>
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium tracking-[0.14em] uppercase text-[#D9B97D] mb-1">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Supabase Full Database Explorer</span>
+              </p>
+              <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-[#FAF7F2]">
+                {STUDIO.name} Database
+              </h1>
+              <p className="text-xs text-[#CEC2BE] mt-1">
+                Verified Owner: {user.email}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              to="/admin"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#FAF7F2] bg-[#221B1A] border border-[#C7A76C]/45 rounded-md hover:border-[#D9B97D] transition-colors"
+            >
+              <FileSearch className="w-3.5 h-3.5 text-[#D9B97D]" />
+              <span>Booking ID Portal</span>
+            </Link>
+            <button
+              type="button"
+              onClick={loadDatabase}
+              disabled={loading}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#FAF7F2] bg-[#221B1A] border border-[#C7A76C]/45 rounded-md hover:border-[#D9B97D] transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLockVault}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-[#181312] bg-[#D9B97D] rounded-md hover:bg-[#C7A76C] transition-colors cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Lock Vault</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Logout</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-9 pb-20 space-y-8">
+        {/* KPI Strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          {[
+            {
+              label: 'Active Queue',
+              value: stats.activeCount,
+              tone: 'text-[#8C3949]',
+              onClick: () => setActiveTab('active'),
+            },
+            {
+              label: 'Completed Visits ✓',
+              value: stats.completedCount,
+              tone: 'text-[#15803D]',
+              onClick: () => setActiveTab('completed'),
+            },
+            {
+              label: 'Completed Revenue',
+              value: formatINR(stats.completedRevenue),
+              tone: 'text-[#241C1B]',
+              onClick: () => setActiveTab('completed'),
+            },
+            {
+              label: 'Outstation Marriage',
+              value: stats.outstationCount,
+              tone: 'text-[#A68246]',
+              onClick: () => {
+                setOnlyOutstation(true);
+                setActiveTab('all');
+              },
+            },
+            {
+              label: 'All Bookings',
+              value: stats.totalBookings,
+              tone: 'text-[#241C1B]',
+              onClick: () => setActiveTab('all'),
+            },
+            {
+              label: "Today's Visits",
+              value: stats.todayCount,
+              tone: 'text-[#8C6825]',
+              onClick: () => {
+                setDateFilter(todayISO);
+                setActiveTab('active');
+              },
+            },
+            {
+              label: 'Registered Users',
+              value: profiles.length,
+              tone: 'text-[#241C1B]',
+              onClick: () => setActiveTab('profiles'),
+            },
+            {
+              label: 'Reviews Live',
+              value: reviews.length,
+              tone: 'text-[#241C1B]',
+              onClick: () => setActiveTab('reviews'),
+            },
+          ].map((kpi) => (
+            <button
+              key={kpi.label}
+              type="button"
+              onClick={kpi.onClick}
+              className="text-left bg-white border border-[#E7DCD6] hover:border-[#C7A76C] rounded-xl p-4 shadow-2xs transition-colors cursor-pointer"
+            >
+              <p className="text-xs text-[#5F4F4D] mb-1">{kpi.label}</p>
+              <p className={`font-serif text-2xl sm:text-3xl font-semibold tabular-nums ${kpi.tone}`}>
+                {kpi.value}
+              </p>
+            </button>
+          ))}
+        </div>
+
+        {/* Navigation Tabs */}
+        <div
+          role="tablist"
+          aria-label="Database tables"
+          className="flex flex-wrap items-center gap-2 border-b border-[#E7DCD6] pb-3"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'active'}
+            onClick={() => setActiveTab('active')}
+            className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              activeTab === 'active'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
+            }`}
+          >
+            Active Queue ({stats.activeCount})
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'completed'}
+            onClick={() => setActiveTab('completed')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              activeTab === 'completed'
+                ? 'bg-[#15803D] text-white'
+                : 'bg-[#ECFDF3] border border-[#ABEFC6] text-[#15803D] hover:bg-[#DCFCE7]'
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Completed ({stats.completedCount})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'all'}
+            onClick={() => setActiveTab('all')}
+            className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              activeTab === 'all'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
+            }`}
+          >
+            All Bookings ({bookings.length})
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'profiles'}
+            onClick={() => setActiveTab('profiles')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              activeTab === 'profiles'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Users ({profiles.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'services'}
+            onClick={() => setActiveTab('services')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              activeTab === 'services'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
+            }`}
+          >
+            <Scissors className="w-3.5 h-3.5" />
+            <span>Services ({services.length})</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'reviews'}
+            onClick={() => setActiveTab('reviews')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer tabular-nums ${
+              activeTab === 'reviews'
+                ? 'bg-[#8C3949] text-white'
+                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B]'
+            }`}
+          >
+            <Star className="w-3.5 h-3.5" />
+            <span>Reviews ({reviews.length})</span>
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-sm text-[#6E2937]"
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Shared Filter Bar for Booking/Profile/Service tabs */}
+        {activeTab !== 'reviews' && (
+          <div className="bg-white border border-[#E7DCD6] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center gap-3">
+            <div className="relative flex-1 min-w-[220px]">
+              <Search className="w-4 h-4 text-[#8C7A77] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  activeTab === 'profiles'
+                    ? 'Search user name, email, or role...'
+                    : activeTab === 'services'
+                      ? 'Search service name or category...'
+                      : 'Search Booking ID, name, phone, email, city, or service...'
+                }
+                className="w-full pl-9 pr-8 py-2 text-sm border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#5F4F4D] hover:text-[#241C1B] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {(activeTab === 'active' || activeTab === 'completed' || activeTab === 'all') && (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setOnlyOutstation((p) => !p)}
+                  className={`px-3 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                    onlyOutstation
+                      ? 'bg-[#A68246] text-white border-[#A68246]'
+                      : 'bg-[#FAF7F2] text-[#241C1B] border-[#E7DCD6] hover:bg-[#F9F1F2]'
+                  }`}
+                >
+                  Outstation Marriage
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDateFilter((p) => (p === todayISO ? '' : todayISO))}
+                  className={`px-3 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                    dateFilter === todayISO
+                      ? 'bg-[#8C3949] text-white border-[#8C3949]'
+                      : 'bg-[#FAF7F2] text-[#241C1B] border-[#E7DCD6] hover:bg-[#F9F1F2]'
+                  }`}
+                >
+                  Today Only
+                </button>
+                {activeTab === 'all' && (
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as BookingStatus | 'all')}
+                    className="px-3 py-2 text-xs font-medium border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B]"
+                  >
+                    <option value="all">All Statuses</option>
+                    {STATUS_OPTIONS.map((s) => (
+                      <option key={s} value={s}>
+                        {s.charAt(0).toUpperCase() + s.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="date"
+                  value={dateFilter}
+                  onChange={(e) => setDateFilter(e.target.value)}
+                  className="px-3 py-2 text-xs font-medium border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B] tabular-nums"
+                />
+                {activeTab === 'all' && (
+                  <button
+                    type="button"
+                    onClick={handleExportCsv}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#241C1B] bg-white border border-[#D9C49C] rounded-md hover:bg-[#F9F1F2] cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5 text-[#A68246]" />
+                    <span>Export CSV</span>
+                  </button>
+                )}
+                {(dateFilter || search || onlyOutstation || statusFilter !== 'all') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDateFilter('');
+                      setSearch('');
+                      setOnlyOutstation(false);
+                      setStatusFilter('all');
+                    }}
+                    className="text-xs font-medium text-[#8C3949] underline underline-offset-2 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'services' && (
+              <select
+                value={serviceCategoryFilter}
+                onChange={(e) => setServiceCategoryFilter(e.target.value)}
+                className="px-3 py-2 text-xs font-medium border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B]"
+              >
+                <option value="All">All Categories ({services.length})</option>
+                {serviceCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        )}
+
+        {/* Inspector Modal inside Database Portal */}
+        <AnimatePresence>
+          {inspectedBooking && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => setInspectedBooking(null)}
+            >
+              <motion.div
+                initial={{ opacity: 0, scale: 0.97, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97, y: 10 }}
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-2xl w-full bg-white border border-[#E5D5C5] rounded-2xl p-6 sm:p-7 shadow-2xl space-y-5 max-h-[88vh] overflow-y-auto"
+              >
+                {(() => {
+                  const b = inspectedBooking;
+                  const outstation = extractOutstationDetails(b);
+                  const email = b.customerEmail || profileEmails[b.userId] || '';
+                  return (
+                    <>
+                      <div className="flex items-start justify-between gap-4 border-b border-[#EFE6E3] pb-4">
+                        <div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-lg font-bold text-[#8C3949]">
+                              ID: {formatBookingCode(b.id)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopyText('modal-code', formatBookingCode(b.id), 'Booking ID')
+                              }
+                              className="p-1 rounded border border-[#E7DCD6] text-[#5F4F4D] cursor-pointer"
+                            >
+                              {copiedKey === 'modal-code' ? (
+                                <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <StatusLabel status={b.status} />
+                          </div>
+                          <p className="text-[11px] font-mono text-[#8C7A77] mt-1 break-all">
+                            UUID: {b.id}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setInspectedBooking(null)}
+                          aria-label="Close inspector"
+                          className="p-1.5 rounded-md border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B] cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        <div>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">Customer</p>
+                          <p className="font-serif text-lg font-semibold text-[#241C1B]">
+                            {b.fullName}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">Phone</p>
+                          <a
+                            href={`tel:+91${b.phone}`}
+                            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8C3949] hover:underline tabular-nums"
+                          >
+                            <Phone className="w-3.5 h-3.5" />
+                            {b.phone}
+                          </a>
+                        </div>
+                        <div>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">Email</p>
+                          <p className="text-sm text-[#241C1B] break-all">
+                            {email || 'Not recorded'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">Service &amp; Price</p>
+                          <p className="font-medium text-sm text-[#241C1B]">
+                            {b.serviceName} · {formatINR(b.servicePrice)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">Schedule</p>
+                          <p className="text-sm font-medium text-[#241C1B] tabular-nums">
+                            {b.bookingDate} · {b.timeSlot}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">Timestamps</p>
+                          <p className="text-[#5F4F4D] tabular-nums">
+                            Booked: {new Date(b.createdAt).toLocaleString('en-IN')}
+                          </p>
+                          {b.status === 'completed' && (
+                            <p className="text-[#15803D] font-medium tabular-nums">
+                              Done: {new Date(b.completedAt || b.createdAt).toLocaleString('en-IN')}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {outstation.isOutstation ? (
+                        <div className="bg-[#F9F1F2] border border-[#D9C49C] rounded-lg p-4 space-y-2 text-xs text-[#241C1B]">
+                          <p className="inline-flex items-center gap-1.5 font-semibold text-[#A68246] uppercase tracking-wider">
+                            <MapPin className="w-3.5 h-3.5 text-[#8C3949]" />
+                            Outstation Marriage Dispatch
+                          </p>
+                          <p>
+                            <strong>City:</strong> {outstation.city} ({outstation.distanceLabel})
+                          </p>
+                          <p>
+                            <strong>Venue:</strong> {outstation.venueAddress}
+                          </p>
+                          <p>
+                            <strong>Ceremonies &amp; Looks:</strong> {outstation.ceremonies.join(', ')}{' '}
+                            · {outstation.looksCount} look(s)
+                          </p>
+                          <p>
+                            <strong>Travel &amp; Stay:</strong> {outstation.travelArrangement}{' '}
+                            {outstation.travelAllowanceText
+                              ? `(${outstation.travelAllowanceText})`
+                              : ''}
+                          </p>
+                          {outstation.customerNote && (
+                            <p>
+                              <strong>Note:</strong> {outstation.customerNote}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        b.notes && (
+                          <div className="bg-[#FAF7F2] border border-[#E7DCD6] rounded-lg p-4 text-xs text-[#241C1B]">
+                            <p className="uppercase tracking-wider text-[#8C7A77] mb-1">Notes</p>
+                            <p className="whitespace-pre-wrap">{b.notes}</p>
+                          </div>
+                        )
+                      )}
+
+                      <div className="pt-3 border-t border-[#EFE6E3] flex flex-wrap items-center gap-2">
+                        {b.status === 'pending' && (
+                          <button
+                            type="button"
+                            disabled={updatingId === b.id}
+                            onClick={() => handleStatusChange(b.id, 'confirmed', b.sourceTable)}
+                            className="px-3.5 py-2 text-xs font-medium text-white bg-[#2C5570] rounded-md cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                        )}
+                        {b.status !== 'completed' && (
+                          <button
+                            type="button"
+                            disabled={updatingId === b.id}
+                            onClick={() => handleStatusChange(b.id, 'completed', b.sourceTable)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-md cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Mark Completed ✓</span>
+                          </button>
+                        )}
+                        {b.status !== 'cancelled' && b.status !== 'completed' && (
+                          <button
+                            type="button"
+                            disabled={updatingId === b.id}
+                            onClick={() => handleStatusChange(b.id, 'cancelled', b.sourceTable)}
+                            className="px-3.5 py-2 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        {email && (
+                          <button
+                            type="button"
+                            disabled={resendingEmailId === b.id}
+                            onClick={() => handleSendBookingMail(b, email)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#241C1B] border border-[#D9C49C] rounded-md cursor-pointer"
+                          >
+                            <Send className="w-3.5 h-3.5 text-[#A68246]" />
+                            <span>
+                              {resendingEmailId === b.id ? 'Sending...' : 'Send Confirmation Mail'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  );
+                })()}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* TAB 1 & 2: ACTIVE QUEUE OR COMPLETED */}
+        {(activeTab === 'active' || activeTab === 'completed') && (
+          <div className="space-y-3">
+            {loading ? (
+              <div className="space-y-3 animate-pulse">
+                {[1, 2, 3].map((r) => (
+                  <div key={r} className="h-24 bg-white border border-[#E7DCD6] rounded-xl" />
+                ))}
+              </div>
+            ) : (activeTab === 'active' ? activeBookings : completedBookings).length === 0 ? (
+              <div className="bg-white border border-[#E7DCD6] rounded-xl py-16 px-6 text-center space-y-2">
+                <p className="font-serif text-xl font-semibold text-[#241C1B]">
+                  {activeTab === 'completed'
+                    ? 'No completed visits matching filter'
+                    : 'No active appointments matching filter'}
+                </p>
+              </div>
+            ) : (
+              (activeTab === 'active' ? activeBookings : completedBookings).map((b) => {
+                const isCompleted = b.status === 'completed';
+                const outstation = extractOutstationDetails(b);
+                const email = b.customerEmail || profileEmails[b.userId] || '';
+                return (
+                  <div
+                    key={b.id}
+                    className={`bg-white border rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs ${
+                      isCompleted ? 'border-[#ABEFC6]' : 'border-[#E7DCD6]'
+                    }`}
+                  >
+                    <div className="space-y-1.5 flex-1">
+                      <div className="flex flex-wrap items-center gap-2.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => setInspectedBooking(b)}
+                          className="font-mono font-bold text-[#8C3949] hover:underline cursor-pointer"
+                        >
+                          ID: {formatBookingCode(b.id)}
+                        </button>
+                        <StatusLabel status={b.status} />
+                        {outstation.isOutstation && (
+                          <span className="inline-flex items-center gap-1 font-medium text-[#A68246]">
+                            <MapPin className="w-3 h-3" />
+                            Outstation · {outstation.city}
+                          </span>
+                        )}
+                        {email && (
+                          <span className="inline-flex items-center gap-1 text-[#5F4F4D]">
+                            <Mail className="w-3 h-3 text-[#B08D57]" />
+                            {email}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="font-serif text-lg font-semibold text-[#241C1B]">
+                        {b.fullName} <span className="font-sans text-xs font-normal text-[#5F4F4D]">— {b.serviceName}</span>
+                      </h3>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F4F4D] tabular-nums">
+                        <span className="inline-flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
+                          {b.bookingDate}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
+                          {b.timeSlot}
+                        </span>
+                        <a href={`tel:+91${b.phone}`} className="hover:text-[#8C3949]">
+                          {b.phone}
+                        </a>
+                        <span className="font-semibold text-[#241C1B]">
+                          {formatINR(b.servicePrice)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-[#EFE6E3]">
+                      <button
+                        type="button"
+                        onClick={() => setInspectedBooking(b)}
+                        className="px-3 py-1.5 text-xs font-medium text-[#241C1B] bg-[#FAF7F2] border border-[#E7DCD6] rounded hover:border-[#C7A76C] cursor-pointer"
+                      >
+                        Full Details
+                      </button>
+                      {b.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={updatingId === b.id}
+                          onClick={() => handleStatusChange(b.id, 'confirmed', b.sourceTable)}
+                          className="px-3 py-1.5 text-xs font-medium text-white bg-[#2C5570] rounded cursor-pointer disabled:opacity-60"
+                        >
+                          Confirm
+                        </button>
+                      )}
+                      {!isCompleted ? (
+                        <button
+                          type="button"
+                          disabled={updatingId === b.id}
+                          onClick={() => handleStatusChange(b.id, 'completed', b.sourceTable)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-white bg-[#15803D] rounded hover:bg-[#166534] cursor-pointer disabled:opacity-60"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Complete ✓</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={updatingId === b.id}
+                          onClick={() => handleStatusChange(b.id, 'confirmed', b.sourceTable)}
+                          className="px-3 py-1.5 text-xs font-medium text-[#5F4F4D] border border-[#E7DCD6] rounded cursor-pointer"
+                        >
+                          Reopen
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: ALL BOOKINGS FULL TABLE */}
+        {activeTab === 'all' && (
+          <div className="bg-white border border-[#E7DCD6] rounded-xl overflow-hidden shadow-2xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[980px]">
+                <thead>
+                  <tr className="bg-[#F9F1F2] border-b border-[#E7DCD6] text-[11px] font-medium text-[#5F4F4D] uppercase tracking-wider">
+                    <th className="py-3.5 px-4">Booking ID</th>
+                    <th className="py-3.5 px-4">Customer &amp; Email</th>
+                    <th className="py-3.5 px-4">Phone</th>
+                    <th className="py-3.5 px-4">Service</th>
+                    <th className="py-3.5 px-4">Price</th>
+                    <th className="py-3.5 px-4">Date &amp; Time</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4">Update</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F2E9E6] text-xs text-[#241C1B]">
+                  {allFilteredBookings.map((b) => {
+                    const email = b.customerEmail || profileEmails[b.userId] || '';
+                    const outstation = extractOutstationDetails(b);
+                    return (
+                      <tr key={b.id} className="hover:bg-[#FAF7F2] transition-colors">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedBooking(b)}
+                            className="font-mono font-bold text-[#8C3949] hover:underline cursor-pointer"
+                          >
+                            {formatBookingCode(b.id)}
+                          </button>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <p className="font-medium text-[#241C1B]">{b.fullName}</p>
+                          {email && <p className="text-[11px] text-[#5F4F4D]">{email}</p>}
+                          {outstation.isOutstation && (
+                            <p className="text-[11px] font-medium text-[#A68246]">
+                              Outstation · {outstation.city}
+                            </p>
+                          )}
+                        </td>
+                        <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
+                          <a href={`tel:+91${b.phone}`} className="hover:text-[#8C3949]">
+                            {b.phone}
+                          </a>
+                        </td>
+                        <td className="py-3.5 px-4 font-medium">{b.serviceName}</td>
+                        <td className="py-3.5 px-4 font-medium tabular-nums whitespace-nowrap">
+                          {formatINR(b.servicePrice)}
+                        </td>
+                        <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
+                          <p>{b.bookingDate}</p>
+                          <p className="text-[11px] text-[#5F4F4D]">{b.timeSlot}</p>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <StatusLabel status={b.status} />
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <select
+                            aria-label={`Change status for ${b.fullName}`}
+                            value={b.status}
+                            disabled={updatingId === b.id}
+                            onChange={(e) =>
+                              handleStatusChange(
+                                b.id,
+                                e.target.value as BookingStatus,
+                                b.sourceTable
+                              )
+                            }
+                            className="px-2.5 py-1.5 text-xs border border-[#E7DCD6] rounded bg-white text-[#241C1B] cursor-pointer"
+                          >
+                            {STATUS_OPTIONS.map((status) => (
+                              <option key={status} value={status}>
+                                {status.charAt(0).toUpperCase() + status.slice(1)}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 4: PROFILES / USERS TABLE */}
+        {activeTab === 'profiles' && (
+          <div className="bg-white border border-[#E7DCD6] rounded-xl overflow-hidden shadow-2xs">
+            {filteredProfiles.length === 0 ? (
+              <div className="py-16 px-6 text-center text-sm text-[#5F4F4D]">
+                No registered profiles found (run the profiles RLS policy in Supabase SQL Editor if
+                only your owner profile appears).
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse min-w-[720px]">
+                  <thead>
+                    <tr className="bg-[#F9F1F2] border-b border-[#E7DCD6] text-[11px] font-medium text-[#5F4F4D] uppercase tracking-wider">
+                      <th className="py-3.5 px-4">Full Name</th>
+                      <th className="py-3.5 px-4">Email</th>
+                      <th className="py-3.5 px-4">Role</th>
+                      <th className="py-3.5 px-4">Total Bookings</th>
+                      <th className="py-3.5 px-4">Completed Spend</th>
+                      <th className="py-3.5 px-4">Joined</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F2E9E6] text-xs text-[#241C1B]">
+                    {filteredProfiles.map((p) => {
+                      const userBookings = bookings.filter((b) => b.userId === p.id);
+                      const spend = userBookings
+                        .filter((b) => b.status === 'completed')
+                        .reduce((s, b) => s + b.servicePrice, 0);
+                      return (
+                        <tr key={p.id} className="hover:bg-[#FAF7F2]">
+                          <td className="py-3.5 px-4 font-medium">
+                            {p.fullName || p.email.split('@')[0] || 'Guest'}
+                          </td>
+                          <td className="py-3.5 px-4">{p.email}</td>
+                          <td className="py-3.5 px-4 uppercase tracking-wider text-[11px] font-semibold text-[#A68246]">
+                            {p.role}
+                          </td>
+                          <td className="py-3.5 px-4 tabular-nums">{userBookings.length}</td>
+                          <td className="py-3.5 px-4 tabular-nums font-medium">
+                            {formatINR(spend)}
+                          </td>
+                          <td className="py-3.5 px-4 tabular-nums text-[#5F4F4D]">
+                            {p.createdAt
+                              ? new Date(p.createdAt).toLocaleDateString('en-IN', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })
+                              : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 5: LIVE SERVICES CATALOG */}
+        {activeTab === 'services' && (
+          <div className="bg-white border border-[#E7DCD6] rounded-xl overflow-hidden shadow-2xs">
+            <div className="px-5 py-3 bg-[#FAF7F2] border-b border-[#E7DCD6] flex items-center justify-between text-xs text-[#5F4F4D]">
+              <span>
+                Source: {servicesFromDb ? 'Live Supabase services table' : 'Studio catalog'}
+              </span>
+              <span className="tabular-nums">{filteredServices.length} services shown</span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[720px]">
+                <thead>
+                  <tr className="bg-[#F9F1F2] border-b border-[#E7DCD6] text-[11px] font-medium text-[#5F4F4D] uppercase tracking-wider">
+                    <th className="py-3 px-4">#</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Service Name</th>
+                    <th className="py-3 px-4">Price</th>
+                    <th className="py-3 px-4">Description</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F2E9E6] text-xs text-[#241C1B]">
+                  {filteredServices.map((s) => (
+                    <tr key={s.id} className="hover:bg-[#FAF7F2]">
+                      <td className="py-3 px-4 tabular-nums text-[#A68246] font-medium">
+                        {String(s.number).padStart(2, '0')}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap text-[#5F4F4D]">{s.category}</td>
+                      <td className="py-3 px-4 font-medium">{s.name}</td>
+                      <td className="py-3 px-4 font-semibold tabular-nums whitespace-nowrap">
+                        {formatINR(s.price)}
+                      </td>
+                      <td className="py-3 px-4 text-[#5F4F4D] max-w-md">{s.description}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: REVIEWS */}
+        {activeTab === 'reviews' && (
+          <div className="bg-white border border-[#E7DCD6] rounded-xl divide-y divide-[#F2E9E6] shadow-2xs">
+            {reviews.length === 0 ? (
+              <div className="py-14 px-6 text-center text-sm text-[#5F4F4D]">
+                No customer reviews posted yet.
+              </div>
+            ) : (
+              reviews.map((review) => (
+                <div
+                  key={review.id}
+                  className="p-5 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                >
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-semibold text-[#241C1B]">{review.reviewerName}</span>
+                      <span className="inline-flex items-center gap-0.5 text-[#A68246] tabular-nums">
+                        <Star className="w-3.5 h-3.5 fill-[#B08D57]" />
+                        {review.rating}
+                      </span>
+                      {review.serviceName && (
+                        <span className="text-[#5F4F4D]">· {review.serviceName}</span>
+                      )}
+                      <span className="text-[#8C7A77] tabular-nums">
+                        ·{' '}
+                        {new Date(review.createdAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </span>
+                    </div>
+                    <p className="text-sm text-[#4A3E3C] leading-relaxed">{review.comment}</p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={deletingReviewId === review.id}
+                    onClick={() => handleDeleteReview(review.id)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#8C3949] border border-[#E6C5CB] rounded-md hover:bg-[#FDF4F5] shrink-0 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>{deletingReviewId === review.id ? 'Removing...' : 'Delete'}</span>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

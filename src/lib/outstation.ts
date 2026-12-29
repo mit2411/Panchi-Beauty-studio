@@ -202,3 +202,34 @@ export function parseOutstationNotes(rawNotes: string | null | undefined): Parse
     customerNote: fields['client note'] || '',
   };
 }
+
+export function extractOutstationDetails(booking: {
+  notes: string;
+  outstationMeta?: {
+    destinationCity: string;
+    approxKm: string;
+    distanceBand: string;
+    venueAddress: string;
+    ceremonies: string[];
+    looksCount: number;
+    travelArrangement: string;
+    travelAllowance: number;
+  };
+}): ParsedOutstationDetails {
+  if (booking.outstationMeta) {
+    const m = booking.outstationMeta;
+    return {
+      isOutstation: true,
+      city: m.destinationCity,
+      approxKm: m.approxKm ? `${m.approxKm} km` : '',
+      distanceLabel: m.distanceBand,
+      venueAddress: m.venueAddress,
+      ceremonies: m.ceremonies,
+      looksCount: m.looksCount,
+      travelArrangement: m.travelArrangement,
+      travelAllowanceText: `₹${Number(m.travelAllowance || 0).toLocaleString('en-IN')}`,
+      customerNote: booking.notes || '',
+    };
+  }
+  return parseOutstationNotes(booking.notes);
+}

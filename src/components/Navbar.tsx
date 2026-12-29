@@ -130,6 +130,13 @@ export function Navbar() {
               >
                 Admin Portal
               </NavLink>
+              <NavLink
+                to="/database"
+                onClick={() => setMobileOpen(false)}
+                className="py-2.5 text-sm font-medium text-[#5F4F4D] border-b border-[#EFE6E3]"
+              >
+                Database Portal
+              </NavLink>
               <div className="pt-3 flex flex-col gap-2">
                 <Link
                   to="/booking"
