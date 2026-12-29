@@ -417,6 +417,52 @@ begin
 end;
 $$;
 
+-- 6d. Dynamic Photo Gallery table (unlimited Studio Owner uploads & removals)
+create table if not exists public.gallery_photos (
+  id text primary key,
+  sort_order integer not null default 0,
+  title text not null,
+  category text not null check (category in ('Signature Makeup', 'Hairstyles', 'Haldi & Festive', 'Studio & Team')),
+  caption text not null default '',
+  image_url text not null,
+  storage_path text default '',
+  created_at timestamptz not null default now()
+);
+
+alter table public.gallery_photos enable row level security;
+
+do $$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'gallery_photos' and policyname = 'public_read_gallery_photos') then
+    create policy "public_read_gallery_photos" on public.gallery_photos for select using (true);
+  end if;
+
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'gallery_photos' and policyname = 'admin_manage_gallery_photos') then
+    create policy "admin_manage_gallery_photos" on public.gallery_photos for all to authenticated using (public.is_studio_admin()) with check (public.is_studio_admin());
+  end if;
+end $$;
+
+-- Seed default 14 gallery items ONLY when gallery_photos is completely empty
+insert into public.gallery_photos (id, sort_order, title, category, caption, image_url)
+select v.id, v.sort_order, v.title, v.category, v.caption, v.image_url
+from (values
+  ('emerald-kundan', 101, 'Royal Emerald Kundan Look', 'Signature Makeup', 'Bold berry lips, sculpted eyes, and traditional kundan styling.', '/assets/aistudio/1_c731a403.webp'),
+  ('ivory-outdoor', 102, 'Daylight Ivory Wedding Look', 'Signature Makeup', 'Soft natural daylight HD finish with full festive mehendi.', '/assets/aistudio/11_128359ac.webp'),
+  ('maroon-velvet', 103, 'Maroon Velvet Wedding Look', 'Signature Makeup', 'Classic maroon velvet wedding look with gold kaleere and choker.', '/assets/aistudio/6_95b3cd77.webp'),
+  ('bun-red', 104, 'Celosia & Kundan Floral Bun', 'Hairstyles', 'Structured low bun accented with deep crimson blooms and chandbali pin.', '/assets/aistudio/3_dd894fc2.webp'),
+  ('bun-white', 105, 'Rose & Baby’s Breath Updo', 'Hairstyles', 'Fresh red roses framed by delicate white gypsophila.', '/assets/aistudio/4_8df0402e.webp'),
+  ('floral-waves', 106, 'Cascading Floral Waves', 'Hairstyles', 'Soft curled length finished with layered haldi & mehendi florals.', '/assets/aistudio/14_a7bee77f.webp'),
+  ('haldi-bride', 107, 'Haldi & Mehendi Glow', 'Haldi & Festive', 'Fresh dewy makeup matched with handcrafted pink and lavender floral jewelry.', '/assets/aistudio/7_99ed313.webp'),
+  ('yellow-jacket', 108, 'Festive Mustard Jacket Look', 'Haldi & Festive', 'Soft glam party makeup paired with voluminous half-tied curls.', '/assets/aistudio/5_4dfdef30.webp'),
+  ('green-patola', 109, 'Gujarati Patola Draping', 'Signature Makeup', 'Authentic Gharchola/Patola saree draping with traditional gold jewellery.', '/assets/aistudio/10_62fcca8a.webp'),
+  ('red-twirl', 110, 'Bandhani Reception Twirl', 'Haldi & Festive', 'Joyful festive glam captured at Panchi Beauty Studio.', '/assets/aistudio/12_bfaa36aa.webp'),
+  ('panetar-collage', 111, 'Panetar Draping & Close-Up', 'Signature Makeup', 'Detailed eye shimmer, nath placement, and crisp Gujarati Panetar pleats.', '/assets/aistudio/13_f489e8bd.webp'),
+  ('maroon-floral', 112, 'Evening Reception Glam', 'Signature Makeup', 'Luminous contour and deep wine lips against our floral studio backdrop.', '/assets/aistudio/15_2cabb6e1.webp'),
+  ('artist-work', 113, 'Live Studio Prep', 'Studio & Team', 'Precision eye makeup artistry during a live studio makeup session.', '/assets/aistudio/9_b8360612.webp'),
+  ('studio-storefront', 114, 'Our Godhra Studio', 'Studio & Team', 'Find us at Shala Pol, Kachhiyawad, Godhra — Hair, Make-Up, Nail Art & Skin.', '/assets/aistudio/2_fa0f4784.webp')
+) as v(id, sort_order, title, category, caption, image_url)
+where not exists (select 1 from public.gallery_photos);
+
 -- 7. Explicit table & schema GRANTs (prevents "permission denied for table ..." errors)
 grant usage on schema public to anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
@@ -430,6 +476,8 @@ grant select, insert on public.reviews to anon, authenticated;
 grant delete on public.reviews to authenticated;
 grant select on public.services to anon, authenticated;
 grant insert, update, delete on public.services to authenticated;
+grant select on public.gallery_photos to anon, authenticated;
+grant insert, update, delete on public.gallery_photos to authenticated;
 grant execute on function public.is_studio_admin() to anon, authenticated;
 grant execute on function public.lookup_reception_booking(text) to anon, authenticated;
 
