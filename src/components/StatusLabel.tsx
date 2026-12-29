@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock3, CalendarCheck2, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock3, CheckSquare, XCircle } from 'lucide-react';
 import { BookingStatus } from '../lib/constants';
 
 const STATUS_META: Record<
@@ -6,16 +6,16 @@ const STATUS_META: Record<
   { label: string; colorClass: string; badgeClass: string; Icon: typeof Clock3 }
 > = {
   pending: {
-    label: 'Pending',
+    label: 'Pending Owner Tick',
     colorClass: 'text-[#8C6825]',
     badgeClass: 'bg-[#FBF6EA] border-[#E8D9B5]',
     Icon: Clock3,
   },
   confirmed: {
-    label: 'Confirmed',
-    colorClass: 'text-[#2C5570]',
-    badgeClass: 'bg-[#EEF4F8] border-[#C9DCE8]',
-    Icon: CalendarCheck2,
+    label: 'Confirmed ✓',
+    colorClass: 'text-[#1D4ED8]',
+    badgeClass: 'bg-[#EFF6FF] border-[#BFDBFE]',
+    Icon: CheckSquare,
   },
   completed: {
     label: 'Completed ✓',
@@ -40,7 +40,11 @@ export function StatusLabel({ status }: { status: BookingStatus }) {
     >
       <Icon
         className={`w-3.5 h-3.5 shrink-0 ${
-          status === 'completed' ? 'text-[#16A34A]' : ''
+          status === 'completed'
+            ? 'text-[#16A34A]'
+            : status === 'confirmed'
+              ? 'text-[#2563EB]'
+              : ''
         }`}
       />
       <span>{meta.label}</span>

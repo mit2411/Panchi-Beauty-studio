@@ -149,6 +149,7 @@ end $$;
 
 -- 6. Non-destructive upgrades for existing databases (preserves all existing bookings/reviews/profiles)
 alter table public.bookings add column if not exists customer_email text default '';
+alter table public.bookings add column if not exists confirmed_at timestamptz;
 alter table public.bookings add column if not exists completed_at timestamptz;
 
 create or replace function public.handle_booking_completion()
@@ -156,10 +157,24 @@ returns trigger
 language plpgsql
 as $$
 begin
-  if new.status = 'completed' then
-    if tg_op = 'INSERT' or old.status is distinct from 'completed' or new.completed_at is null then
-      new.completed_at := now();
+  if new.status = 'confirmed' then
+    if tg_op = 'INSERT' or old.status is distinct from 'confirmed' or new.confirmed_at is null then
+      new.confirmed_at := now();
     end if;
+    new.completed_at := null;
+  elsif new.status = 'completed' then
+    if tg_op = 'INSERT' then
+      new.confirmed_at := coalesce(new.confirmed_at, now());
+      new.completed_at := coalesce(new.completed_at, now());
+    else
+      new.confirmed_at := coalesce(old.confirmed_at, new.confirmed_at, now());
+      if old.status is distinct from 'completed' or new.completed_at is null then
+        new.completed_at := now();
+      end if;
+    end if;
+  elsif new.status = 'pending' then
+    new.confirmed_at := null;
+    new.completed_at := null;
   else
     new.completed_at := null;
   end if;
@@ -172,7 +187,11 @@ create trigger trg_booking_completion_timestamp
 before insert or update on public.bookings
 for each row execute function public.handle_booking_completion();
 
--- Backfill completed_at for any already-completed rows safely
+-- Backfill confirmed_at & completed_at for any existing rows safely
+update public.bookings
+set confirmed_at = coalesce(confirmed_at, created_at)
+where status in ('confirmed', 'completed') and confirmed_at is null;
+
 update public.bookings
 set completed_at = coalesce(completed_at, created_at)
 where status = 'completed' and completed_at is null;
@@ -210,10 +229,12 @@ create table if not exists public.outstation_bookings (
   time_slot text not null,
   notes text default '',
   status text not null default 'pending' check (status in ('pending', 'confirmed', 'completed', 'cancelled')),
+  confirmed_at timestamptz,
   completed_at timestamptz,
   created_at timestamptz not null default now()
 );
 
+alter table public.outstation_bookings add column if not exists confirmed_at timestamptz;
 alter table public.outstation_bookings enable row level security;
 
 do $$

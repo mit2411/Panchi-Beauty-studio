@@ -13,6 +13,7 @@ import {
   MapPin,
   Database,
   ShieldCheck,
+  Clock3,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -93,18 +94,22 @@ export function AdminPage() {
     setUpdatingStatus(true);
     try {
       const table = result.bookingKind === 'outstation' ? 'outstation_bookings' : 'bookings';
-      const ts = await updateBookingStatus(result.bookingId, nextStatus, table);
+      const { completedAt } = await updateBookingStatus(result.bookingId, nextStatus, table);
       setResult((prev) =>
         prev
           ? {
               ...prev,
               status: nextStatus,
-              completedAt: nextStatus === 'completed' ? ts : null,
+              completedAt: nextStatus === 'completed' ? completedAt : null,
             }
           : null
       );
       showToast(
-        nextStatus === 'completed' ? 'Marked Completed ✓!' : `Updated status to ${nextStatus}.`,
+        nextStatus === 'completed'
+          ? 'Marked Completed ✓!'
+          : nextStatus === 'confirmed'
+            ? 'Confirmed ✓ by Studio Owner!'
+            : 'Reverted to Pending Owner Tick.',
         'success'
       );
     } catch (error) {
@@ -259,31 +264,39 @@ export function AdminPage() {
             className={`bg-white border rounded-2xl p-6 sm:p-8 space-y-5 shadow-xs ${
               result.status === 'completed'
                 ? 'border-[#ABEFC6]'
-                : result.status === 'cancelled'
-                  ? 'border-[#E6C5CB]'
-                  : 'border-[#CBE0D2]'
+                : result.status === 'confirmed'
+                  ? 'border-[#BFDBFE]'
+                  : result.status === 'cancelled'
+                    ? 'border-[#E6C5CB]'
+                    : 'border-[#E8D9B5]'
             }`}
           >
             <div
               className={`rounded-lg px-4 py-3 flex items-center gap-2.5 text-sm font-medium ${
                 result.status === 'completed'
                   ? 'bg-[#ECFDF3] border border-[#ABEFC6] text-[#15803D]'
-                  : result.status === 'cancelled'
-                    ? 'bg-[#FDF4F5] border border-[#E6C5CB] text-[#6E2937]'
-                    : 'bg-[#F2F8F4] border border-[#CBE0D2] text-[#2F5B40]'
+                  : result.status === 'confirmed'
+                    ? 'bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8]'
+                    : result.status === 'cancelled'
+                      ? 'bg-[#FDF4F5] border border-[#E6C5CB] text-[#6E2937]'
+                      : 'bg-[#FBF6EA] border border-[#E8D9B5] text-[#8C6825]'
               }`}
             >
               {result.status === 'cancelled' ? (
                 <XCircle className="w-5 h-5 shrink-0" />
+              ) : result.status === 'pending' ? (
+                <Clock3 className="w-5 h-5 shrink-0" />
               ) : (
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
               )}
               <span>
                 {result.status === 'completed'
                   ? 'Appointment Already Completed ✓'
-                  : result.status === 'cancelled'
-                    ? 'This Booking Was Cancelled'
-                    : 'Valid Booking Found in System'}
+                  : result.status === 'confirmed'
+                    ? 'Valid Booking Confirmed ✓ by Studio Owner'
+                    : result.status === 'cancelled'
+                      ? 'This Booking Was Cancelled'
+                      : 'Booking Found — Pending Owner Confirm Tick'}
               </span>
             </div>
 
@@ -391,14 +404,33 @@ export function AdminPage() {
             )}
 
             <div className="pt-3 border-t border-[#EFE6E3] flex flex-wrap items-center gap-2.5">
-              {isAdmin && result.status === 'pending' && (
+              {isAdmin && (result.status === 'pending' || result.status === 'confirmed') && (
                 <button
                   type="button"
+                  role="checkbox"
+                  aria-checked={result.status === 'confirmed'}
                   disabled={updatingStatus}
-                  onClick={() => handleOwnerStatusUpdate('confirmed')}
-                  className="px-4 py-2 text-xs font-medium text-white bg-[#2C5570] rounded-md cursor-pointer disabled:opacity-60"
+                  onClick={() =>
+                    handleOwnerStatusUpdate(result.status === 'confirmed' ? 'pending' : 'confirmed')
+                  }
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-60 ${
+                    result.status === 'confirmed'
+                      ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                      : 'bg-white border-[#8C3949] text-[#8C3949] hover:bg-[#FDF4F5]'
+                  }`}
                 >
-                  Confirm
+                  <span
+                    className={`w-4 h-4 rounded-xs border flex items-center justify-center ${
+                      result.status === 'confirmed'
+                        ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                        : 'border-[#8C3949] bg-white'
+                    }`}
+                  >
+                    {result.status === 'confirmed' && <Check className="w-3 h-3 stroke-[3]" />}
+                  </span>
+                  <span>
+                    {result.status === 'confirmed' ? 'Owner Confirmed ✓' : 'Owner Tick to Confirm'}
+                  </span>
                 </button>
               )}
               {isAdmin && result.status !== 'completed' && (
@@ -411,6 +443,14 @@ export function AdminPage() {
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>Mark Completed ✓</span>
                 </button>
+              )}
+              {!isAdmin && result.status === 'pending' && (
+                <Link
+                  to="/database"
+                  className="text-xs font-medium text-[#8C3949] hover:underline"
+                >
+                  Owner? Unlock Database Portal to tick Confirm →
+                </Link>
               )}
               <button
                 type="button"

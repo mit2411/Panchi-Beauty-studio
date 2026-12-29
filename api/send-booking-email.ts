@@ -22,6 +22,7 @@ interface BookingEmailPayload {
   phone?: string;
   notes?: string;
   recipientEmail?: string;
+  stage?: 'received' | 'owner_confirmed';
 }
 
 const DEFAULT_SUPABASE_URL = 'https://bxqfftpjnbbqggqhvkku.supabase.co';
@@ -140,15 +141,24 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return res.status(400).json({ sent: false, error: 'Missing required booking details' });
   }
 
+  const isOwnerConfirmedEmail = body.stage === 'owner_confirmed';
   const formattedPrice = `₹${Math.max(0, servicePrice).toLocaleString('en-IN')} onwards`;
-  const subject = isOutstationBooking
-    ? `Outstation Marriage Booking Confirmed (${bookingCode}) — ${STUDIO_NAME}`
-    : `Booking Confirmed (${bookingCode}) — ${STUDIO_NAME}`;
+  const subject = isOwnerConfirmedEmail
+    ? isOutstationBooking
+      ? `Confirmed ✓ Outstation Marriage Booking (${bookingCode}) — ${STUDIO_NAME}`
+      : `Booking Confirmed ✓ (${bookingCode}) — ${STUDIO_NAME}`
+    : isOutstationBooking
+      ? `Outstation Marriage Request Received (${bookingCode}) — ${STUDIO_NAME}`
+      : `Booking Request Received (${bookingCode}) — ${STUDIO_NAME}`;
+
+  const introLineText = isOwnerConfirmedEmail
+    ? `Great news! The Studio Owner has ticked Confirm on your appointment in ${STUDIO_NAME}. Your Booking ID is now Confirmed ✓.`
+    : `Thank you for booking with ${STUDIO_NAME}! Your booking request has been saved with Booking ID ${bookingCode}. Once the Studio Owner ticks Confirm, your status will switch to Confirmed ✓.`;
 
   const textBody = [
     `Hello ${customerName},`,
     ``,
-    `Thank you for booking with ${STUDIO_NAME}! Your appointment request is confirmed in our system.`,
+    introLineText,
     ``,
     `Booking ID: ${bookingCode}`,
     `Service: ${serviceName}`,
@@ -168,16 +178,24 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     .filter(Boolean)
     .join('\n');
 
+  const emailHeaderTag = isOwnerConfirmedEmail
+    ? 'Owner Verified & Confirmed ✓'
+    : 'Booking Request Received';
+
+  const introHtml = isOwnerConfirmedEmail
+    ? 'Great news! The Studio Owner has ticked <strong>Confirm ✓</strong> on your appointment. Please keep your Booking ID handy for quick reception check-in at our studio.'
+    : 'Your appointment request has been saved in our system. Once the Studio Owner ticks <strong>Confirm</strong>, your booking status will switch to <strong>Confirmed ✓</strong>.';
+
   const htmlBody = `
   <div style="background-color:#FAF7F2;padding:32px 16px;font-family:Georgia,serif;color:#241C1B;">
     <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E5D5C5;border-radius:12px;overflow:hidden;">
       <div style="background:#181312;padding:24px 28px;border-bottom:2px solid #C7A76C;">
-        <p style="margin:0 0 4px 0;font-family:Arial,sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#D9B97D;">Booking Confirmation</p>
+        <p style="margin:0 0 4px 0;font-family:Arial,sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#D9B97D;">${escapeHtml(emailHeaderTag)}</p>
         <h1 style="margin:0;font-size:24px;color:#FFFFFF;font-weight:600;">${escapeHtml(STUDIO_NAME)}</h1>
       </div>
       <div style="padding:28px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#241C1B;">
         <p style="margin-top:0;">Hello <strong>${escapeHtml(customerName)}</strong>,</p>
-        <p>Your appointment booking has been received and confirmed. Please keep your Booking ID handy for quick reception check-in at our studio.</p>
+        <p>${introHtml}</p>
         <div style="background:#F9F1F2;border:1px solid #E5D5C5;border-radius:8px;padding:18px;margin:20px 0;">
           <p style="margin:0 0 10px 0;font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:#A68246;font-weight:700;">Appointment Details</p>
           <table style="width:100%;border-collapse:collapse;font-size:13px;">

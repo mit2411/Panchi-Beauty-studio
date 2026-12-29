@@ -29,6 +29,7 @@ export interface BookingRecord {
   timeSlot: string;
   notes: string;
   status: BookingStatus;
+  confirmedAt: string | null;
   completedAt: string | null;
   createdAt: string;
   outstationMeta?: OutstationBookingMeta;
@@ -46,6 +47,7 @@ interface BookingRow {
   time_slot: string;
   notes: string | null;
   status: BookingStatus;
+  confirmed_at?: string | null;
   completed_at?: string | null;
   created_at: string;
 }
@@ -76,6 +78,7 @@ function mapStudioRow(row: BookingRow): BookingRecord {
     timeSlot: row.time_slot,
     notes: row.notes ?? '',
     status: row.status,
+    confirmedAt: row.confirmed_at ?? null,
     completedAt: row.completed_at ?? null,
     createdAt: row.created_at,
   };
@@ -95,6 +98,7 @@ function mapOutstationRow(row: OutstationBookingRow): BookingRecord {
     timeSlot: row.time_slot,
     notes: row.notes ?? '',
     status: row.status,
+    confirmedAt: row.confirmed_at ?? null,
     completedAt: row.completed_at ?? null,
     createdAt: row.created_at,
     outstationMeta: {
@@ -165,7 +169,13 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
   }
 
   if (error || !data) {
-    throw new Error(error?.message || 'Unable to save booking in Supabase.');
+    const rawMsg = error?.message || '';
+    if (/permission denied for table/i.test(rawMsg)) {
+      throw new Error(
+        'permission denied for table bookings — Please run the Supabase GRANT SQL script in Supabase SQL Editor so customers can save bookings.'
+      );
+    }
+    throw new Error(rawMsg || 'Unable to save booking in Supabase.');
   }
 
   return mapStudioRow(data as BookingRow);
@@ -229,10 +239,12 @@ export async function createOutstationBooking(
     return mapOutstationRow(data as OutstationBookingRow);
   }
 
-  // Graceful fallback if dedicated outstation_bookings table SQL has not been applied yet
+  // Graceful fallback if dedicated outstation_bookings table SQL / permissions have not been applied yet
   if (
     error &&
-    /outstation_bookings|schema cache|does not exist|relation/i.test(error.message || '')
+    /outstation_bookings|schema cache|does not exist|relation|permission denied/i.test(
+      error.message || ''
+    )
   ) {
     return createBooking({
       userId: input.userId,
@@ -584,20 +596,30 @@ export async function updateBookingStatus(
   bookingId: string,
   status: BookingStatus,
   sourceTable: BookingSourceTable = 'bookings'
-): Promise<string | null> {
+): Promise<{ confirmedAt: string | null; completedAt: string | null }> {
   const client = requireSupabase();
-  const nextCompletedAt = status === 'completed' ? new Date().toISOString() : null;
+  const nowIso = new Date().toISOString();
+  const nextConfirmedAt = status === 'confirmed' ? nowIso : undefined;
+  const nextCompletedAt = status === 'completed' ? nowIso : null;
 
-  let { error } = await client
-    .from(sourceTable)
-    .update({ status, completed_at: nextCompletedAt })
-    .eq('id', bookingId);
+  const fullPayload: Record<string, unknown> = {
+    status,
+    completed_at: nextCompletedAt,
+  };
+  if (status === 'pending') {
+    fullPayload.confirmed_at = null;
+  } else if (nextConfirmedAt !== undefined) {
+    fullPayload.confirmed_at = nextConfirmedAt;
+  }
 
-  if (error && /completed_at/i.test(error.message || '')) {
-    const retry = await client
-      .from(sourceTable)
-      .update({ status })
-      .eq('id', bookingId);
+  let { error } = await client.from(sourceTable).update(fullPayload).eq('id', bookingId);
+
+  if (error && /confirmed_at|completed_at/i.test(error.message || '')) {
+    const partialPayload: Record<string, unknown> = { status };
+    if (!/completed_at/i.test(error.message || '')) {
+      partialPayload.completed_at = nextCompletedAt;
+    }
+    const retry = await client.from(sourceTable).update(partialPayload).eq('id', bookingId);
     error = retry.error;
   }
 
@@ -605,7 +627,10 @@ export async function updateBookingStatus(
     throw new Error(error.message || 'Unable to update booking status.');
   }
 
-  return nextCompletedAt;
+  return {
+    confirmedAt: status === 'pending' ? null : nextConfirmedAt ?? null,
+    completedAt: nextCompletedAt,
+  };
 }
 
 export async function cancelOwnBooking(
@@ -635,6 +660,7 @@ export async function sendBookingConfirmationEmail(params: {
   accessToken?: string;
   booking: BookingRecord;
   recipientEmail?: string;
+  stage?: 'received' | 'owner_confirmed';
 }): Promise<{
   sent: boolean;
   configured?: boolean;
@@ -680,6 +706,7 @@ export async function sendBookingConfirmationEmail(params: {
         phone: params.booking.phone,
         notes: emailNotes,
         recipientEmail: params.recipientEmail,
+        stage: params.stage ?? 'received',
       }),
     });
 

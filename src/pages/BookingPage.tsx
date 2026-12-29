@@ -37,6 +37,7 @@ import {
   extractOutstationDetails,
   serializeOutstationNotes,
 } from '../lib/outstation';
+import { StatusLabel } from '../components/StatusLabel';
 
 type BookingMode = 'studio' | 'outstation';
 
@@ -252,6 +253,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
         accessToken: session?.access_token,
         booking: saved,
         recipientEmail: user.email,
+        stage: 'received',
       });
 
       setConfirmedRef({
@@ -264,14 +266,14 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
         outstationMeta: saved.outstationMeta,
         emailSent: emailResult.sent,
         emailNote: emailResult.sent
-          ? `Confirmation email sent to ${user.email}`
+          ? `Booking details emailed to ${user.email}`
           : undefined,
       });
       setNotes('');
       showToast(
         emailResult.sent
-          ? 'Booking confirmed! Confirmation email sent to your inbox.'
-          : 'Booking confirmed! Show your Booking ID at studio reception.',
+          ? 'Booking submitted! Details sent to your email — waiting for Owner confirm tick.'
+          : 'Booking submitted! Waiting for Owner confirm tick.',
         'success'
       );
     } catch (error) {
@@ -372,18 +374,21 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
             transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
             className="bg-white border border-[#E5D5C5] rounded-xl p-8 sm:p-10 max-w-2xl mx-auto text-center space-y-5 shadow-xs"
           >
-            <div className="w-12 h-12 rounded-full bg-[#EDF4EF] text-[#356347] mx-auto flex items-center justify-center">
-              <CheckCircle2 className="w-6 h-6" />
+            <div className="w-12 h-12 rounded-full bg-[#FBF6EA] border border-[#E8D9B5] text-[#8C6825] mx-auto flex items-center justify-center">
+              <Clock className="w-6 h-6" />
+            </div>
+            <div className="flex justify-center">
+              <StatusLabel status="pending" />
             </div>
             <h2 className="font-serif text-3xl font-semibold text-[#241C1B]">
               {confirmedOutstation?.isOutstation
-                ? 'Outstation Marriage Booking Confirmed'
-                : 'Booking Confirmed'}
+                ? 'Outstation Marriage Request Submitted'
+                : 'Booking Request Submitted'}
             </h2>
             <p className="text-sm text-[#5F4F4D] leading-relaxed">
               {confirmedOutstation?.isOutstation
-                ? 'Your destination marriage makeup request is saved. Our studio owner will coordinate venue timing and travel logistics using your Booking ID.'
-                : 'Your appointment is saved in our system. Show this Booking ID at our studio reception desk when you arrive.'}
+                ? 'Your destination marriage makeup request is saved. As soon as the Studio Owner ticks Confirm, your status will update to Confirmed ✓ in My Bookings.'
+                : 'Your appointment request is saved in our system. As soon as the Studio Owner ticks Confirm, your Booking ID switches to Confirmed ✓.'}
             </p>
             {confirmedRef.emailSent && confirmedRef.emailNote && (
               <div className="inline-flex items-center gap-2 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] px-3.5 py-2 text-xs font-medium text-[#15803D]">
@@ -831,8 +836,8 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                   {submitting
                     ? 'Submitting Request...'
                     : mode === 'outstation'
-                      ? 'Confirm Outstation Marriage Booking'
-                      : 'Confirm Booking Request'}
+                      ? 'Submit Outstation Marriage Request'
+                      : 'Submit Booking Request'}
                 </button>
               </div>
             </form>

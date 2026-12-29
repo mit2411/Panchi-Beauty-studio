@@ -87,6 +87,7 @@ export function DatabasePortalPage() {
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<BookingStatus | 'all'>('all');
+  const [activeSubFilter, setActiveSubFilter] = useState<'all' | 'pending' | 'confirmed'>('all');
   const [onlyOutstation, setOnlyOutstation] = useState(false);
   const [serviceCategoryFilter, setServiceCategoryFilter] = useState<string>('All');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -224,9 +225,9 @@ export function DatabasePortalPage() {
   }, [profiles]);
 
   const stats = useMemo(() => {
-    const activeCount = bookings.filter(
-      (b) => b.status === 'pending' || b.status === 'confirmed'
-    ).length;
+    const pendingTickCount = bookings.filter((b) => b.status === 'pending').length;
+    const confirmedTickCount = bookings.filter((b) => b.status === 'confirmed').length;
+    const activeCount = pendingTickCount + confirmedTickCount;
     const todayCount = bookings.filter(
       (b) => b.bookingDate === todayISO && b.status !== 'cancelled'
     ).length;
@@ -239,6 +240,8 @@ export function DatabasePortalPage() {
     ).length;
     return {
       totalBookings: bookings.length,
+      pendingTickCount,
+      confirmedTickCount,
       activeCount,
       todayCount,
       completedCount,
@@ -278,9 +281,13 @@ export function DatabasePortalPage() {
   const activeBookings = useMemo(
     () =>
       filterBookingList(
-        bookings.filter((b) => b.status === 'pending' || b.status === 'confirmed')
+        bookings.filter((b) => {
+          if (activeSubFilter === 'pending') return b.status === 'pending';
+          if (activeSubFilter === 'confirmed') return b.status === 'confirmed';
+          return b.status === 'pending' || b.status === 'confirmed';
+        })
       ),
-    [bookings, filterBookingList]
+    [activeSubFilter, bookings, filterBookingList]
   );
 
   const completedBookings = useMemo(
@@ -337,16 +344,25 @@ export function DatabasePortalPage() {
     nextStatus: BookingStatus,
     sourceTable: BookingSourceTable = 'bookings'
   ) => {
+    const previousBooking = bookings.find((item) => item.id === bookingId);
     setUpdatingId(bookingId);
     try {
-      const completedTimestamp = await updateBookingStatus(bookingId, nextStatus, sourceTable);
+      const { confirmedAt, completedAt } = await updateBookingStatus(
+        bookingId,
+        nextStatus,
+        sourceTable
+      );
       setBookings((prev) =>
         prev.map((item) =>
           item.id === bookingId
             ? {
                 ...item,
                 status: nextStatus,
-                completedAt: nextStatus === 'completed' ? completedTimestamp : null,
+                confirmedAt:
+                  nextStatus === 'pending'
+                    ? null
+                    : confirmedAt ?? item.confirmedAt,
+                completedAt: nextStatus === 'completed' ? completedAt : null,
               }
             : item
         )
@@ -356,14 +372,44 @@ export function DatabasePortalPage() {
           ? {
               ...prev,
               status: nextStatus,
-              completedAt: nextStatus === 'completed' ? completedTimestamp : null,
+              confirmedAt:
+                nextStatus === 'pending'
+                  ? null
+                  : confirmedAt ?? prev.confirmedAt,
+              completedAt: nextStatus === 'completed' ? completedAt : null,
             }
           : prev
       );
+
+      // Automatically send Owner Confirmed ✓ email if ticking Confirm from pending
+      if (nextStatus === 'confirmed' && previousBooking && previousBooking.status === 'pending') {
+        const targetEmail =
+          previousBooking.customerEmail || profileEmails[previousBooking.userId] || '';
+        if (targetEmail && session?.access_token) {
+          const emailRes = await sendBookingConfirmationEmail({
+            accessToken: session.access_token,
+            booking: { ...previousBooking, status: 'confirmed' },
+            recipientEmail: targetEmail,
+            stage: 'owner_confirmed',
+          });
+          showToast(
+            emailRes.sent
+              ? `Confirmed ✓ & email sent to ${targetEmail}!`
+              : 'Booking ticked Confirmed ✓!',
+            'success'
+          );
+          return;
+        }
+      }
+
       showToast(
         nextStatus === 'completed'
           ? 'Marked Completed ✓!'
-          : `Status updated to ${nextStatus}.`,
+          : nextStatus === 'confirmed'
+            ? 'Booking ticked Confirmed ✓!'
+            : nextStatus === 'pending'
+              ? 'Moved back to Pending Owner Tick.'
+              : `Status updated to ${nextStatus}.`,
         'success'
       );
     } catch (error) {
@@ -387,6 +433,7 @@ export function DatabasePortalPage() {
         accessToken: session?.access_token,
         booking,
         recipientEmail: targetEmail,
+        stage: booking.status === 'confirmed' ? 'owner_confirmed' : 'received',
       });
       if (res.sent) {
         showToast(`Confirmation email sent to ${targetEmail}`, 'success');
@@ -1088,14 +1135,37 @@ export function DatabasePortalPage() {
                       )}
 
                       <div className="pt-3 border-t border-[#EFE6E3] flex flex-wrap items-center gap-2">
-                        {b.status === 'pending' && (
+                        {(b.status === 'pending' || b.status === 'confirmed') && (
                           <button
                             type="button"
+                            role="checkbox"
+                            aria-checked={b.status === 'confirmed'}
                             disabled={updatingId === b.id}
-                            onClick={() => handleStatusChange(b.id, 'confirmed', b.sourceTable)}
-                            className="px-3.5 py-2 text-xs font-medium text-white bg-[#2C5570] rounded-md cursor-pointer"
+                            onClick={() =>
+                              handleStatusChange(
+                                b.id,
+                                b.status === 'confirmed' ? 'pending' : 'confirmed',
+                                b.sourceTable
+                              )
+                            }
+                            className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold rounded-md border transition-colors cursor-pointer disabled:opacity-60 ${
+                              b.status === 'confirmed'
+                                ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                                : 'bg-white border-[#8C3949] text-[#8C3949] hover:bg-[#FDF4F5]'
+                            }`}
                           >
-                            Confirm
+                            <span
+                              className={`w-4 h-4 rounded-xs border flex items-center justify-center ${
+                                b.status === 'confirmed'
+                                  ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                                  : 'border-[#8C3949] bg-white'
+                              }`}
+                            >
+                              {b.status === 'confirmed' && <Check className="w-3 h-3 stroke-[3]" />}
+                            </span>
+                            <span>
+                              {b.status === 'confirmed' ? 'Confirmed ✓' : 'Tick to Confirm'}
+                            </span>
                           </button>
                         )}
                         {b.status !== 'completed' && (
@@ -1103,7 +1173,7 @@ export function DatabasePortalPage() {
                             type="button"
                             disabled={updatingId === b.id}
                             onClick={() => handleStatusChange(b.id, 'completed', b.sourceTable)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-md cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#15803D] rounded-md cursor-pointer disabled:opacity-60"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
                             <span>Mark Completed ✓</span>
@@ -1144,6 +1214,43 @@ export function DatabasePortalPage() {
         {/* TAB 1 & 2: ACTIVE QUEUE OR COMPLETED */}
         {(activeTab === 'active' || activeTab === 'completed') && (
           <div className="space-y-3">
+            {activeTab === 'active' && (
+              <div className="flex flex-wrap items-center gap-2 pb-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveSubFilter('all')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer tabular-nums ${
+                    activeSubFilter === 'all'
+                      ? 'bg-[#241C1B] text-white border-[#241C1B]'
+                      : 'bg-white text-[#5F4F4D] border-[#E7DCD6] hover:text-[#241C1B]'
+                  }`}
+                >
+                  All Active ({stats.activeCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubFilter('pending')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer tabular-nums ${
+                    activeSubFilter === 'pending'
+                      ? 'bg-[#8C6825] text-white border-[#8C6825]'
+                      : 'bg-[#FBF6EA] text-[#8C6825] border-[#E8D9B5] hover:bg-[#F5EBD0]'
+                  }`}
+                >
+                  Needs Owner Tick ({stats.pendingTickCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubFilter('confirmed')}
+                  className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer tabular-nums ${
+                    activeSubFilter === 'confirmed'
+                      ? 'bg-[#1D4ED8] text-white border-[#1D4ED8]'
+                      : 'bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE] hover:bg-[#DBEAFE]'
+                  }`}
+                >
+                  Confirmed ✓ ({stats.confirmedTickCount})
+                </button>
+              </div>
+            )}
             {loading ? (
               <div className="space-y-3 animate-pulse">
                 {[1, 2, 3].map((r) => (
@@ -1222,14 +1329,35 @@ export function DatabasePortalPage() {
                       >
                         Full Details
                       </button>
-                      {b.status === 'pending' && (
+                      {(b.status === 'pending' || b.status === 'confirmed') && (
                         <button
                           type="button"
+                          role="checkbox"
+                          aria-checked={b.status === 'confirmed'}
                           disabled={updatingId === b.id}
-                          onClick={() => handleStatusChange(b.id, 'confirmed', b.sourceTable)}
-                          className="px-3 py-1.5 text-xs font-medium text-white bg-[#2C5570] rounded cursor-pointer disabled:opacity-60"
+                          onClick={() =>
+                            handleStatusChange(
+                              b.id,
+                              b.status === 'confirmed' ? 'pending' : 'confirmed',
+                              b.sourceTable
+                            )
+                          }
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded border transition-colors cursor-pointer disabled:opacity-60 ${
+                            b.status === 'confirmed'
+                              ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                              : 'bg-white border-[#8C3949] text-[#8C3949] hover:bg-[#FDF4F5]'
+                          }`}
                         >
-                          Confirm
+                          <span
+                            className={`w-3.5 h-3.5 rounded-xs border flex items-center justify-center ${
+                              b.status === 'confirmed'
+                                ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                                : 'border-[#8C3949] bg-white'
+                            }`}
+                          >
+                            {b.status === 'confirmed' && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </span>
+                          <span>{b.status === 'confirmed' ? 'Confirmed ✓' : 'Tick Confirm'}</span>
                         </button>
                       )}
                       {!isCompleted ? (
@@ -1264,7 +1392,7 @@ export function DatabasePortalPage() {
         {activeTab === 'all' && (
           <div className="bg-white border border-[#E7DCD6] rounded-xl overflow-hidden shadow-2xs">
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[980px]">
+              <table className="w-full text-left border-collapse min-w-[1040px]">
                 <thead>
                   <tr className="bg-[#F9F1F2] border-b border-[#E7DCD6] text-[11px] font-medium text-[#5F4F4D] uppercase tracking-wider">
                     <th className="py-3.5 px-4">Booking ID</th>
@@ -1273,6 +1401,7 @@ export function DatabasePortalPage() {
                     <th className="py-3.5 px-4">Service</th>
                     <th className="py-3.5 px-4">Price</th>
                     <th className="py-3.5 px-4">Date &amp; Time</th>
+                    <th className="py-3.5 px-4">Owner Confirm Tick</th>
                     <th className="py-3.5 px-4">Status</th>
                     <th className="py-3.5 px-4">Update</th>
                   </tr>
@@ -1281,6 +1410,7 @@ export function DatabasePortalPage() {
                   {allFilteredBookings.map((b) => {
                     const email = b.customerEmail || profileEmails[b.userId] || '';
                     const outstation = extractOutstationDetails(b);
+                    const isTicked = b.status === 'confirmed' || b.status === 'completed';
                     return (
                       <tr key={b.id} className="hover:bg-[#FAF7F2] transition-colors">
                         <td className="py-3.5 px-4 whitespace-nowrap">
@@ -1313,6 +1443,41 @@ export function DatabasePortalPage() {
                         <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
                           <p>{b.bookingDate}</p>
                           <p className="text-[11px] text-[#5F4F4D]">{b.timeSlot}</p>
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          {b.status === 'cancelled' ? (
+                            <span className="text-[11px] text-[#8C7A77]">—</span>
+                          ) : (
+                            <button
+                              type="button"
+                              role="checkbox"
+                              aria-checked={isTicked}
+                              disabled={updatingId === b.id || b.status === 'completed'}
+                              onClick={() =>
+                                handleStatusChange(
+                                  b.id,
+                                  b.status === 'confirmed' ? 'pending' : 'confirmed',
+                                  b.sourceTable
+                                )
+                              }
+                              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold rounded border transition-colors cursor-pointer disabled:opacity-65 ${
+                                isTicked
+                                  ? 'bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8]'
+                                  : 'bg-white border-[#8C3949] text-[#8C3949] hover:bg-[#FDF4F5]'
+                              }`}
+                            >
+                              <span
+                                className={`w-3.5 h-3.5 rounded-xs border flex items-center justify-center ${
+                                  isTicked
+                                    ? 'bg-[#2563EB] border-[#2563EB] text-white'
+                                    : 'border-[#8C3949] bg-white'
+                                }`}
+                              >
+                                {isTicked && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                              </span>
+                              <span>{isTicked ? 'Ticked ✓' : 'Tick Confirm'}</span>
+                            </button>
+                          )}
                         </td>
                         <td className="py-3.5 px-4">
                           <StatusLabel status={b.status} />

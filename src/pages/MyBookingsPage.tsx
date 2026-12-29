@@ -158,6 +158,16 @@ export function MyBookingsPage() {
             </span>
             <span>{booking.phone}</span>
           </div>
+          {booking.status === 'pending' && (
+            <p className="text-[11px] font-medium text-[#8C6825] pt-0.5">
+              Waiting for Studio Owner confirm tick.
+            </p>
+          )}
+          {booking.status === 'confirmed' && (
+            <p className="text-[11px] font-medium text-[#1D4ED8] pt-0.5">
+              Studio Owner ticked Confirmed ✓ — Ready for your scheduled visit.
+            </p>
+          )}
           {outstation.isOutstation ? (
             <div className="mt-2 rounded-lg border border-[#E5D5C5] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#4A3E3C] space-y-1">
               <p className="font-medium text-[#241C1B] inline-flex items-center gap-1.5">
