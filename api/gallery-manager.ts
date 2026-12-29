@@ -165,24 +165,30 @@ function timingSafeCompare(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
+function stripEnvQuotes(raw: string | undefined): string {
+  let val = (raw || '').trim();
+  if (
+    (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+    (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  return val;
+}
+
 function getGalleryConfig() {
-  const galleryPassword = (process.env.GALLERY_PASSWORD || '').trim();
-  const dbUrl = (
+  const galleryPassword = stripEnvQuotes(process.env.GALLERY_PASSWORD);
+  const dbUrl = stripEnvQuotes(
     process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.POSTGRES_URL_NON_POOLING ||
-    process.env.POSTGRES_PRISMA_URL ||
-    process.env.SUPABASE_DB_URL ||
-    ''
-  ).trim();
-  const supabaseUrl = (
-    process.env.SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL ||
-    DEFAULT_SUPABASE_URL
-  )
-    .trim()
-    .replace(/\/+$/, '');
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+      process.env.POSTGRES_URL ||
+      process.env.POSTGRES_URL_NON_POOLING ||
+      process.env.POSTGRES_PRISMA_URL ||
+      process.env.SUPABASE_DB_URL
+  );
+  const supabaseUrl = stripEnvQuotes(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL
+  ).replace(/\/+$/, '');
+  const serviceRoleKey = stripEnvQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY);
 
   const hmacKey = crypto
     .createHash('sha256')
@@ -221,12 +227,42 @@ function verifyGalleryToken(token: string, hmacKey: Buffer): boolean {
   }
 }
 
-async function withPg<T>(dbUrl: string, fn: (client: PgClient) => Promise<T>): Promise<T> {
-  const client = new PgClient({
-    connectionString: dbUrl,
+function buildPgClient(rawUrl: string): PgClient {
+  const match = rawUrl.match(/^[a-z0-9+.-]+:\/\/([^:@/]+):([\s\S]*)@([^@/?#]+)(?:\/([^?#]*))?(?:[?#].*)?$/i);
+  if (match) {
+    const [, rawUser, rawPass, hostPort, rawDb] = match;
+    let user = rawUser;
+    let password = rawPass;
+    let database = rawDb || 'postgres';
+    try { user = decodeURIComponent(rawUser); } catch { /* keep raw */ }
+    try { password = decodeURIComponent(rawPass); } catch { /* keep raw */ }
+    try { database = decodeURIComponent(database) || 'postgres'; } catch { database = rawDb || 'postgres'; }
+    let host = hostPort;
+    let port = 5432;
+    const lastColon = hostPort.lastIndexOf(':');
+    if (lastColon > 0 && /^\d+$/.test(hostPort.slice(lastColon + 1))) {
+      host = hostPort.slice(0, lastColon);
+      port = Number(hostPort.slice(lastColon + 1));
+    }
+    return new PgClient({
+      host,
+      port: Number.isFinite(port) && port > 0 ? port : 5432,
+      user,
+      password,
+      database,
+      ssl: { rejectUnauthorized: false },
+      connectionTimeoutMillis: 8000,
+    });
+  }
+  return new PgClient({
+    connectionString: rawUrl.replace(/([?&])sslmode=[^&]*&?/gi, '$1').replace(/[?&]$/, ''),
     ssl: { rejectUnauthorized: false },
-    connectionTimeoutMillis: 6000,
+    connectionTimeoutMillis: 8000,
   });
+}
+
+async function withPg<T>(dbUrl: string, fn: (client: PgClient) => Promise<T>): Promise<T> {
+  const client = buildPgClient(dbUrl);
   await client.connect();
   try {
     return await fn(client);

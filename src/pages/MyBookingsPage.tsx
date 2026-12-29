@@ -194,9 +194,11 @@ export function MyBookingsPage() {
         </div>
 
         <div className="flex md:flex-col items-center md:items-end justify-between gap-3 shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-[#F2E9E6]">
-          <span className="text-base font-semibold text-[#241C1B] tabular-nums">
-            {formatINR(booking.servicePrice)} onwards
-          </span>
+          {!outstation.isOutstation && (
+            <span className="text-base font-semibold text-[#241C1B] tabular-nums">
+              {formatINR(booking.servicePrice)} onwards
+            </span>
+          )}
           {(booking.status === 'pending' || booking.status === 'confirmed') && (
             <button
               type="button"

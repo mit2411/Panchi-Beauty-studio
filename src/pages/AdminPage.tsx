@@ -325,15 +325,17 @@ export function AdminPage() {
                 </p>
               </div>
 
-              <div className="text-left sm:text-right">
-                <p className="text-[11px] uppercase tracking-wider text-[#A68246]">
-                  Estimated Price
-                </p>
-                <p className="font-serif text-2xl font-semibold text-[#241C1B] tabular-nums">
-                  {formatINR(result.servicePrice)}{' '}
-                  <span className="font-sans text-xs font-normal text-[#5F4F4D]">onwards</span>
-                </p>
-              </div>
+              {!isOutstation && (
+                <div className="text-left sm:text-right">
+                  <p className="text-[11px] uppercase tracking-wider text-[#A68246]">
+                    Estimated Price
+                  </p>
+                  <p className="font-serif text-2xl font-semibold text-[#241C1B] tabular-nums">
+                    {formatINR(result.servicePrice)}{' '}
+                    <span className="font-sans text-xs font-normal text-[#5F4F4D]">onwards</span>
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">

@@ -142,7 +142,6 @@ export function serializeOutstationNotes(input: OutstationNotesInput): string {
     `Ceremonies: ${cleanCeremonies}`,
     `Total Makeup Looks: ${Math.max(1, input.looksCount)}`,
     `Travel & Stay: ${travelLabel}`,
-    `Est. Travel Allowance: ₹${input.travelAllowance.toLocaleString('en-IN')}`,
   ];
 
   if (cleanNote) {
@@ -198,7 +197,7 @@ export function parseOutstationNotes(rawNotes: string | null | undefined): Parse
       .filter(Boolean),
     looksCount: Number.isFinite(looksParsed) && looksParsed > 0 ? looksParsed : 1,
     travelArrangement: fields['travel & stay'] || '',
-    travelAllowanceText: fields['est. travel allowance'] || '',
+    travelAllowanceText: '',
     customerNote: fields['client note'] || '',
   };
 }
@@ -227,7 +226,7 @@ export function extractOutstationDetails(booking: {
       ceremonies: m.ceremonies,
       looksCount: m.looksCount,
       travelArrangement: m.travelArrangement,
-      travelAllowanceText: `₹${Number(m.travelAllowance || 0).toLocaleString('en-IN')}`,
+      travelAllowanceText: '',
       customerNote: booking.notes || '',
     };
   }

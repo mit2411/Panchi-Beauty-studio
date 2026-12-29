@@ -115,6 +115,17 @@ export function DatabasePortalPage() {
         },
         body: JSON.stringify({ action: 'list' }),
       });
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        if (resp.status === 401) {
+          setVaultToken(null);
+          setUnlockError('Vault session expired. Re-enter your Database password.');
+          return;
+        }
+        throw new Error(
+          `Database API returned HTTP ${resp.status} (non-JSON response). Please open the deployed Vercel site and redeploy after configuring DATABASE_URL.`
+        );
+      }
       const json = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
         data?: VaultDataPayload;
@@ -157,6 +168,14 @@ export function DatabasePortalPage() {
           password: dbPassword,
         }),
       });
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        const previewHint =
+          resp.status === 404
+            ? 'Database API route (/api/database-portal) was not found on this host. Please test on your deployed Vercel URL.'
+            : `Server error (HTTP ${resp.status}) while running /api/database-portal. Please redeploy on Vercel and check Function Logs.`;
+        throw new Error(previewHint);
+      }
       const json = (await resp.json().catch(() => ({}))) as {
         ok?: boolean;
         token?: string;
@@ -166,7 +185,7 @@ export function DatabasePortalPage() {
 
       if (!resp.ok || !json.ok || !json.token || !json.data) {
         throw new Error(
-          json.error || 'Incorrect Database password or server database connection failed.'
+          json.error || `Unable to unlock Database Portal (HTTP ${resp.status}).`
         );
       }
 
@@ -212,7 +231,7 @@ export function DatabasePortalPage() {
     ).length;
     const completedCount = bookings.filter((b) => b.status === 'completed').length;
     const completedRevenue = bookings
-      .filter((b) => b.status === 'completed')
+      .filter((b) => b.status === 'completed' && !extractOutstationDetails(b).isOutstation)
       .reduce((sum, b) => sum + b.servicePrice, 0);
     const outstationCount = bookings.filter(
       (b) => extractOutstationDetails(b).isOutstation
@@ -431,7 +450,6 @@ export function DatabasePortalPage() {
             `Ceremonies: ${outMeta.ceremonies.join(', ')}`,
             `Total Makeup Looks: ${outMeta.looksCount}`,
             `Travel & Stay: ${outMeta.travelArrangement}`,
-            `Est. Travel Allowance: ₹${outMeta.travelAllowance.toLocaleString('en-IN')}`,
             booking.notes ? `Client Note: ${booking.notes}` : '',
           ]
             .filter(Boolean)
@@ -525,7 +543,7 @@ export function DatabasePortalPage() {
       b.phone,
       b.customerEmail || profileEmails[b.userId] || '',
       b.serviceName,
-      b.servicePrice,
+      extractOutstationDetails(b).isOutstation ? '' : b.servicePrice,
       b.bookingDate,
       b.timeSlot,
       b.status,
@@ -1077,9 +1095,13 @@ export function DatabasePortalPage() {
                           </p>
                         </div>
                         <div>
-                          <p className="text-[#8C7A77] uppercase tracking-wider">Service &amp; Price</p>
+                          <p className="text-[#8C7A77] uppercase tracking-wider">
+                            {outstation.isOutstation ? 'Service' : 'Service & Price'}
+                          </p>
                           <p className="font-medium text-sm text-[#241C1B]">
-                            {b.serviceName} · {formatINR(b.servicePrice)}
+                            {outstation.isOutstation
+                              ? b.serviceName
+                              : `${b.serviceName} · ${formatINR(b.servicePrice)}`}
                           </p>
                         </div>
                         <div>
@@ -1118,10 +1140,7 @@ export function DatabasePortalPage() {
                             · {outstation.looksCount} look(s)
                           </p>
                           <p>
-                            <strong>Travel &amp; Stay:</strong> {outstation.travelArrangement}{' '}
-                            {outstation.travelAllowanceText
-                              ? `(${outstation.travelAllowanceText})`
-                              : ''}
+                            <strong>Travel &amp; Stay:</strong> {outstation.travelArrangement}
                           </p>
                           {outstation.customerNote && (
                             <p>
@@ -1319,9 +1338,11 @@ export function DatabasePortalPage() {
                         <a href={`tel:+91${b.phone}`} className="hover:text-[#8C3949]">
                           {b.phone}
                         </a>
-                        <span className="font-semibold text-[#241C1B]">
-                          {formatINR(b.servicePrice)}
-                        </span>
+                        {!outstation.isOutstation && (
+                          <span className="font-semibold text-[#241C1B]">
+                            {formatINR(b.servicePrice)}
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -1442,7 +1463,7 @@ export function DatabasePortalPage() {
                         </td>
                         <td className="py-3.5 px-4 font-medium">{b.serviceName}</td>
                         <td className="py-3.5 px-4 font-medium tabular-nums whitespace-nowrap">
-                          {formatINR(b.servicePrice)}
+                          {outstation.isOutstation ? '—' : formatINR(b.servicePrice)}
                         </td>
                         <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
                           <p>{b.bookingDate}</p>
@@ -1541,7 +1562,7 @@ export function DatabasePortalPage() {
                     {filteredProfiles.map((p) => {
                       const userBookings = bookings.filter((b) => b.userId === p.id);
                       const spend = userBookings
-                        .filter((b) => b.status === 'completed')
+                        .filter((b) => b.status === 'completed' && !extractOutstationDetails(b).isOutstation)
                         .reduce((s, b) => s + b.servicePrice, 0);
                       return (
                         <tr key={p.id} className="hover:bg-[#FAF7F2]">

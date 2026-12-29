@@ -76,7 +76,7 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
     ``,
     `Booking ID: ${bookingCode}`,
     `Service: ${serviceName}`,
-    `Starting Price: ${formattedPrice}`,
+    isOutstationBooking ? '' : `Starting Price: ${formattedPrice}`,
     `Date & Time: ${bookingDate} at ${timeSlot}`,
     `Phone: ${phone}`,
     notes ? `Notes: ${notes}` : '',
@@ -121,10 +121,14 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
               <td style="padding:5px 0;color:#5F4F4D;">Service</td>
               <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(serviceName)}</td>
             </tr>
-            <tr>
+            ${
+              isOutstationBooking
+                ? ''
+                : `<tr>
               <td style="padding:5px 0;color:#5F4F4D;">Estimated Price</td>
               <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(formattedPrice)}</td>
-            </tr>
+            </tr>`
+            }
             <tr>
               <td style="padding:5px 0;color:#5F4F4D;">Date</td>
               <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(bookingDate)}</td>

@@ -1,4 +1,4 @@
-import { dispatchBookingEmail, STUDIO_EMAIL } from './_email';
+import { dispatchBookingEmail, STUDIO_EMAIL } from './_email.js';
 
 interface ApiRequest {
   method?: string;

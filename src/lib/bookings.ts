@@ -681,7 +681,6 @@ export async function sendBookingConfirmationEmail(params: {
         `Ceremonies: ${outMeta.ceremonies.join(', ')}`,
         `Total Makeup Looks: ${outMeta.looksCount}`,
         `Travel & Stay: ${outMeta.travelArrangement}`,
-        `Est. Travel Allowance: ₹${outMeta.travelAllowance.toLocaleString('en-IN')}`,
         params.booking.notes ? `Client Note: ${params.booking.notes}` : '',
       ]
         .filter(Boolean)

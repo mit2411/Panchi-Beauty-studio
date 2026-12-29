@@ -29,7 +29,6 @@ import { SERVICES, getServicesByCategory } from '../lib/services';
 import {
   DISTANCE_TIERS,
   DistanceTierId,
-  EXTRA_LOOK_UNIT_PRICE,
   MARRIAGE_CEREMONIES,
   TRAVEL_ARRANGEMENTS,
   TravelArrangementId,
@@ -206,8 +205,8 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
           ceremonies,
           looksCount,
           travelArrangement,
-          estimatedTotal: outstationEstimate.totalEstimate,
-          travelAllowance: outstationEstimate.travelAllowance,
+          estimatedTotal: 0,
+          travelAllowance: 0,
           customerNote: notes,
         });
 
@@ -221,10 +220,10 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
           fullName,
           phone,
           service: selectedService,
-          basePrice: selectedService.price,
+          basePrice: 0,
           looksCount,
-          travelAllowance: outstationEstimate.travelAllowance,
-          estimatedTotal: outstationEstimate.totalEstimate,
+          travelAllowance: 0,
+          estimatedTotal: 0,
           destinationCity: destCity,
           approxKm,
           distanceBand: outstationEstimate.tier.label,
@@ -446,12 +445,14 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                   </div>
                 </>
               )}
-              <div className="flex justify-between gap-4">
-                <span className="text-[#5F4F4D]">Estimated Total</span>
-                <span className="font-medium text-[#241C1B] tabular-nums">
-                  {formatINR(confirmedRef.servicePrice)} onwards
-                </span>
-              </div>
+              {!confirmedOutstation?.isOutstation && (
+                <div className="flex justify-between gap-4">
+                  <span className="text-[#5F4F4D]">Estimated Total</span>
+                  <span className="font-medium text-[#241C1B] tabular-nums">
+                    {formatINR(confirmedRef.servicePrice)} onwards
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between gap-4">
                 <span className="text-[#5F4F4D]">Date &amp; Ready Time</span>
                 <span className="font-medium text-[#241C1B] tabular-nums">
@@ -553,7 +554,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                       <optgroup label="Marriage & Event Makeup">
                         {makeupServices.map((service) => (
                           <option key={service.id} value={service.id}>
-                            {service.name} — {formatINR(service.price)} base look
+                            {service.name}
                           </option>
                         ))}
                       </optgroup>
@@ -563,7 +564,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                           .map((group) =>
                             group.services.map((service) => (
                               <option key={service.id} value={service.id}>
-                                {service.name} ({group.category}) — {formatINR(service.price)}
+                                {service.name} ({group.category})
                               </option>
                             ))
                           )}
@@ -651,7 +652,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                     >
                       {DISTANCE_TIERS.map((tier) => (
                         <option key={tier.id} value={tier.id}>
-                          {tier.label} ({tier.examples}) — Est. {formatINR(tier.travelAllowance)} travel
+                          {tier.label} ({tier.examples})
                         </option>
                       ))}
                     </select>
@@ -731,7 +732,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                         </button>
                       </div>
                       <p className="text-[11px] text-[#5F4F4D] mt-1">
-                        Extra family/sider looks estimated at {formatINR(EXTRA_LOOK_UNIT_PRICE)} each
+                        Include main look plus any family/sider looks needed
                       </p>
                     </div>
 
@@ -859,45 +860,17 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
 
               {mode === 'outstation' ? (
                 <div className="pt-4 border-t border-[#E5D5C5] space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#5F4F4D]">Base Makeup Look</span>
-                    <span className="font-medium text-[#241C1B] tabular-nums">
-                      {formatINR(selectedService.price)}
-                    </span>
-                  </div>
-                  {outstationEstimate.extraLooks > 0 && (
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#5F4F4D]">
-                        +{outstationEstimate.extraLooks} Extra Look
-                        {outstationEstimate.extraLooks > 1 ? 's' : ''}
-                      </span>
-                      <span className="font-medium text-[#241C1B] tabular-nums">
-                        {formatINR(outstationEstimate.extraLooksTotal)}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between">
-                    <span className="text-[#5F4F4D]">
-                      Travel ({outstationEstimate.tier.label})
-                    </span>
-                    <span className="font-medium text-[#241C1B] tabular-nums">
-                      {formatINR(outstationEstimate.travelAllowance)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-[#E5D5C5] text-sm">
-                    <span className="font-medium text-[#241C1B]">Est. Package Total</span>
-                    <span className="font-semibold text-[#8C3949] tabular-nums">
-                      {formatINR(outstationEstimate.totalEstimate)} onwards
-                    </span>
-                  </div>
-
-                  <div className="pt-2 space-y-1.5 text-[#5F4F4D]">
+                  <div className="space-y-1.5 text-[#5F4F4D]">
                     {destCity.trim() && (
                       <div className="flex items-center gap-2">
                         <MapPin className="w-3.5 h-3.5 text-[#B08D57] shrink-0" />
                         <span className="truncate">{destCity.trim()}</span>
                       </div>
                     )}
+                    <div className="flex items-center gap-2">
+                      <Navigation className="w-3.5 h-3.5 text-[#B08D57] shrink-0" />
+                      <span>{outstationEstimate.tier.label}</span>
+                    </div>
                     <div className="flex items-center gap-2 tabular-nums">
                       <Users className="w-3.5 h-3.5 text-[#B08D57] shrink-0" />
                       <span>
@@ -914,9 +887,9 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                     </div>
                   </div>
 
-                  <p className="text-[11px] text-[#655553] leading-relaxed pt-1">
-                    Final outstation travel, lodging, and advance schedule are confirmed with the
-                    studio owner over call after submission.
+                  <p className="text-[11px] text-[#655553] leading-relaxed pt-2 border-t border-[#E5D5C5]">
+                    Outstation travel, stay, and package details are discussed and confirmed directly
+                    with the studio owner over call after submission.
                   </p>
                 </div>
               ) : (

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { Client as PgClient } from 'pg';
 import { createClient } from '@supabase/supabase-js';
-import { dispatchBookingEmail, STUDIO_EMAIL } from './_email';
+import { dispatchBookingEmail, STUDIO_EMAIL } from './_email.js';
 
 interface ApiRequest {
   method?: string;
@@ -42,26 +42,101 @@ function parseJsonBody(req: ApiRequest): Record<string, unknown> | null {
   return {};
 }
 
-function extractPasswordFromUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return '';
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.password) {
-      return decodeURIComponent(parsed.password);
-    }
-  } catch {
-    // Handle raw connection strings whose password contains unencoded @, #, or ?
+function stripEnvQuotes(raw: string | undefined): string {
+  let val = (raw || '').trim();
+  if (
+    (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+    (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+  ) {
+    val = val.slice(1, -1).trim();
   }
-  const match = trimmed.match(/^[a-z0-9+.-]+:\/\/[^:]+:(.+)@[^@]+$/i);
-  if (match && match[1]) {
+  return val;
+}
+
+interface ParsedPgConfig {
+  host: string;
+  port: number;
+  user: string;
+  rawPassword: string;
+  decodedPassword: string;
+  database: string;
+}
+
+function parsePostgresUrl(rawUrl: string): ParsedPgConfig | null {
+  const cleaned = stripEnvQuotes(rawUrl);
+  if (!cleaned) return null;
+
+  // Match scheme://user:password@host[:port][/database][?query] splitting on the LAST '@'
+  // so unencoded '@', '#', '?', or '!' characters inside passwords still parse cleanly.
+  const match = cleaned.match(/^[a-z0-9+.-]+:\/\/([^:@/]+):([\s\S]*)@([^@/?#]+)(?:\/([^?#]*))?(?:[?#].*)?$/i);
+  if (match) {
+    const [, rawUser, rawPass, hostPort, rawDb] = match;
+    let user = rawUser;
+    let decodedPassword = rawPass;
+    let database = rawDb || 'postgres';
     try {
-      return decodeURIComponent(match[1]);
+      user = decodeURIComponent(rawUser);
     } catch {
-      return match[1];
+      // keep raw
     }
+    try {
+      decodedPassword = decodeURIComponent(rawPass);
+    } catch {
+      // keep raw
+    }
+    try {
+      database = decodeURIComponent(database) || 'postgres';
+    } catch {
+      database = rawDb || 'postgres';
+    }
+
+    let host = hostPort;
+    let port = 5432;
+    const ipv6Match = hostPort.match(/^\[([^\]]+)\](?::(\d+))?$/);
+    if (ipv6Match) {
+      host = ipv6Match[1];
+      if (ipv6Match[2]) port = Number(ipv6Match[2]);
+    } else {
+      const lastColon = hostPort.lastIndexOf(':');
+      if (lastColon > 0) {
+        const portPart = hostPort.slice(lastColon + 1);
+        if (/^\d+$/.test(portPart)) {
+          host = hostPort.slice(0, lastColon);
+          port = Number(portPart);
+        }
+      }
+    }
+
+    return {
+      host,
+      port: Number.isFinite(port) && port > 0 ? port : 5432,
+      user,
+      rawPassword: rawPass,
+      decodedPassword,
+      database,
+    };
   }
-  return '';
+
+  try {
+    const parsed = new URL(cleaned);
+    const rawPass = parsed.password || '';
+    let decodedPassword = rawPass;
+    try {
+      decodedPassword = decodeURIComponent(rawPass);
+    } catch {
+      // keep raw
+    }
+    return {
+      host: parsed.hostname,
+      port: parsed.port ? Number(parsed.port) : 5432,
+      user: decodeURIComponent(parsed.username || 'postgres'),
+      rawPassword: rawPass,
+      decodedPassword,
+      database: parsed.pathname.replace(/^\/+/, '') || 'postgres',
+    };
+  } catch {
+    return null;
+  }
 }
 
 function getSupabaseProjectRef(supabaseUrl: string): string {
@@ -80,33 +155,36 @@ function timingSafeCompare(a: string, b: string): boolean {
 }
 
 function getServerVaultConfig() {
-  const dbUrl = (
+  const dbUrl = stripEnvQuotes(
     process.env.DATABASE_URL ||
-    process.env.POSTGRES_URL ||
-    process.env.POSTGRES_URL_NON_POOLING ||
-    process.env.POSTGRES_PRISMA_URL ||
-    process.env.SUPABASE_DB_URL ||
-    ''
-  ).trim();
+      process.env.POSTGRES_URL ||
+      process.env.POSTGRES_URL_NON_POOLING ||
+      process.env.POSTGRES_PRISMA_URL ||
+      process.env.SUPABASE_DB_URL
+  );
 
-  const explicitDbPass = (
-    process.env.SUPABASE_DB_PASSWORD ||
-    process.env.DATABASE_PASSWORD ||
-    ''
-  ).trim();
+  const explicitDbPass = stripEnvQuotes(
+    process.env.SUPABASE_DB_PASSWORD || process.env.DATABASE_PASSWORD
+  );
 
-  const urlPassword = extractPasswordFromUrl(dbUrl);
-  const expectedPassword = explicitDbPass || urlPassword;
+  const parsedPg = parsePostgresUrl(dbUrl);
+  const passwordCandidates = Array.from(
+    new Set(
+      [explicitDbPass, parsedPg?.decodedPassword || '', parsedPg?.rawPassword || ''].filter(
+        (v) => v.length > 0
+      )
+    )
+  );
+  const expectedPassword = passwordCandidates[0] || '';
+  const hasPlaceholderPassword = passwordCandidates.some(
+    (p) => /^\[?YOUR[-_ ]?PASSWORD\]?$/i.test(p)
+  );
 
-  const supabaseUrl = (
-    process.env.SUPABASE_URL ||
-    process.env.VITE_SUPABASE_URL ||
-    DEFAULT_SUPABASE_URL
-  )
-    .trim()
-    .replace(/\/+$/, '');
+  const supabaseUrl = stripEnvQuotes(
+    process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || DEFAULT_SUPABASE_URL
+  ).replace(/\/+$/, '');
 
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const serviceRoleKey = stripEnvQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY);
   const projectRef = getSupabaseProjectRef(supabaseUrl);
 
   const signingSecretSource =
@@ -118,12 +196,43 @@ function getServerVaultConfig() {
 
   return {
     dbUrl,
+    parsedPg,
+    explicitDbPass,
+    passwordCandidates,
     expectedPassword,
+    hasPlaceholderPassword,
     supabaseUrl,
     serviceRoleKey,
     projectRef,
     hmacKey,
   };
+}
+
+function formatPgConnectionError(err: unknown, host?: string): string {
+  const pgErr = err as { code?: string; message?: string } | null;
+  const code = String(pgErr?.code || '');
+  const msg = String(pgErr?.message || '');
+  const isDirectSupabaseHost = Boolean(host && /^db\.[^.]+\.supabase\.co$/i.test(host));
+
+  if (code === '28P01' || /password authentication failed/i.test(msg)) {
+    return 'Database password did not match Supabase PostgreSQL. Verify DATABASE_URL (or reset DB password in Supabase → Project Settings → Database) and update it in Vercel Environment Variables, then redeploy.';
+  }
+
+  if (
+    /ENOTFOUND|ENETUNREACH|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|timeout/i.test(code) ||
+    /ENOTFOUND|ENETUNREACH|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|timeout expired/i.test(msg)
+  ) {
+    if (isDirectSupabaseHost) {
+      return 'Could not reach Supabase direct host (db.*.supabase.co is IPv6-only on Vercel). In Supabase → Connect, copy the Session pooler or Transaction pooler URL (pooler.supabase.com) into Vercel DATABASE_URL and redeploy.';
+    }
+    return `Could not reach PostgreSQL host (${code || 'network error'}). Double-check your Supabase Session/Transaction pooler DATABASE_URL in Vercel and redeploy.`;
+  }
+
+  if (/SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|certificate/i.test(msg)) {
+    return 'SSL handshake error while connecting to Supabase PostgreSQL. Please verify your pooler DATABASE_URL.';
+  }
+
+  return msg || 'Unable to connect to Supabase PostgreSQL database.';
 }
 
 function signVaultToken(hmacKey: Buffer): string {
@@ -160,21 +269,26 @@ function verifyVaultToken(token: string, hmacKey: Buffer): boolean {
 }
 
 async function withPgClient<T>(
-  connectionStringOrConfig: string | Record<string, unknown>,
+  parsedPg: ParsedPgConfig | null,
+  rawUrl: string,
+  overridePassword: string | undefined,
   fn: (client: PgClient) => Promise<T>
 ): Promise<T> {
-  const client =
-    typeof connectionStringOrConfig === 'string'
-      ? new PgClient({
-          connectionString: connectionStringOrConfig,
-          ssl: { rejectUnauthorized: false },
-          connectionTimeoutMillis: 6000,
-        })
-      : new PgClient({
-          ...connectionStringOrConfig,
-          ssl: { rejectUnauthorized: false },
-          connectionTimeoutMillis: 5000,
-        });
+  const client = parsedPg
+    ? new PgClient({
+        host: parsedPg.host,
+        port: parsedPg.port,
+        user: parsedPg.user,
+        password: overridePassword || parsedPg.decodedPassword || parsedPg.rawPassword,
+        database: parsedPg.database,
+        ssl: { rejectUnauthorized: false },
+        connectionTimeoutMillis: 8000,
+      })
+    : new PgClient({
+        connectionString: rawUrl.replace(/([?&])sslmode=[^&]*&?/gi, '$1').replace(/[?&]$/, ''),
+        ssl: { rejectUnauthorized: false },
+        connectionTimeoutMillis: 8000,
+      });
   await client.connect();
   try {
     return await fn(client);
@@ -405,22 +519,38 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return res.status(400).json({ error: 'Please enter your Supabase Database password.' });
     }
 
-    if (!cfg.expectedPassword) {
+    if (cfg.hasPlaceholderPassword) {
       return res.status(500).json({
         error:
-          'Server database password is not configured yet. Add DATABASE_URL (from Supabase → Connect → Connection String) in Vercel Environment Variables and redeploy.',
+          'DATABASE_URL in Vercel still has the [YOUR-PASSWORD] placeholder. Replace it with your real Supabase Database password (use the Session pooler URL) and redeploy.',
       });
     }
 
-    if (!timingSafeCompare(submittedPassword, cfg.expectedPassword)) {
+    if (cfg.passwordCandidates.length === 0) {
+      return res.status(500).json({
+        error:
+          'Server database password is not configured yet. Add DATABASE_URL (from Supabase → Connect → Session pooler) in Vercel Environment Variables and redeploy.',
+      });
+    }
+
+    const passwordMatches = cfg.passwordCandidates.some((candidate) =>
+      timingSafeCompare(submittedPassword, candidate)
+    );
+    if (!passwordMatches) {
       return res.status(401).json({
-        error: 'Incorrect Supabase Database password. Please check your Database URL password.',
+        error:
+          'Incorrect Supabase Database password. Please enter the exact password set in your Supabase DATABASE_URL.',
       });
     }
 
     try {
       const data = cfg.dbUrl
-        ? await withPgClient(cfg.dbUrl, (client) => fetchAllViaPg(client))
+        ? await withPgClient(
+            cfg.parsedPg,
+            cfg.dbUrl,
+            cfg.explicitDbPass || cfg.parsedPg?.decodedPassword,
+            (client) => fetchAllViaPg(client)
+          )
         : cfg.serviceRoleKey
           ? await fetchAllViaServiceRole(cfg.supabaseUrl, cfg.serviceRoleKey)
           : await (async () => {
@@ -433,10 +563,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return res.status(200).json({ ok: true, token, data });
     } catch (err) {
       return res.status(500).json({
-        error:
-          err instanceof Error
-            ? err.message
-            : 'Unable to connect to Supabase PostgreSQL database.',
+        error: formatPgConnectionError(err, cfg.parsedPg?.host),
       });
     }
   }
@@ -461,12 +588,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (action === 'list') {
     try {
       const data = cfg.dbUrl
-        ? await withPgClient(cfg.dbUrl, (client) => fetchAllViaPg(client))
+        ? await withPgClient(
+            cfg.parsedPg,
+            cfg.dbUrl,
+            cfg.explicitDbPass || cfg.parsedPg?.decodedPassword,
+            (client) => fetchAllViaPg(client)
+          )
         : await fetchAllViaServiceRole(cfg.supabaseUrl, cfg.serviceRoleKey);
       return res.status(200).json({ ok: true, data });
     } catch (err) {
       return res.status(500).json({
-        error: err instanceof Error ? err.message : 'Unable to refresh database tables.',
+        error: formatPgConnectionError(err, cfg.parsedPg?.host),
       });
     }
   }
@@ -495,7 +627,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       let previousStatus = '';
 
       if (cfg.dbUrl) {
-        await withPgClient(cfg.dbUrl, async (client) => {
+        await withPgClient(
+          cfg.parsedPg,
+          cfg.dbUrl,
+          cfg.explicitDbPass || cfg.parsedPg?.decodedPassword,
+          async (client) => {
           const prevRes = await client.query(
             `SELECT * FROM public.${sourceTable} WHERE id = $1 LIMIT 1`,
             [bookingId]
@@ -620,7 +756,6 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
                 `Ceremonies: ${outMeta.ceremonies.join(', ')}`,
                 `Total Makeup Looks: ${outMeta.looksCount}`,
                 `Travel & Stay: ${outMeta.travelArrangement}`,
-                `Est. Travel Allowance: ₹${outMeta.travelAllowance.toLocaleString('en-IN')}`,
                 bookingObj.notes ? `Client Note: ${bookingObj.notes}` : '',
               ]
                 .filter(Boolean)
@@ -672,8 +807,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
     try {
       if (cfg.dbUrl) {
-        await withPgClient(cfg.dbUrl, (client) =>
-          client.query('DELETE FROM public.reviews WHERE id = $1', [reviewId])
+        await withPgClient(
+          cfg.parsedPg,
+          cfg.dbUrl,
+          cfg.explicitDbPass || cfg.parsedPg?.decodedPassword,
+          (client) => client.query('DELETE FROM public.reviews WHERE id = $1', [reviewId])
         );
       } else {
         const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
