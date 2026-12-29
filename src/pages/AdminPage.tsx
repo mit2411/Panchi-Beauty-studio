@@ -24,6 +24,7 @@ import {
   FileSearch,
   Send,
   History,
+  MapPin,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -37,6 +38,7 @@ import {
   updateBookingStatus,
   verifyCustomerBookingsByCredentials,
 } from '../lib/bookings';
+import { parseOutstationNotes } from '../lib/outstation';
 import { ReviewRecord, deleteReview, fetchReviews } from '../lib/reviews';
 import { BookingStatus, STUDIO, formatINR, getTodayISO } from '../lib/constants';
 import { StatusLabel } from '../components/StatusLabel';
@@ -72,6 +74,7 @@ export function AdminPage() {
   const [errorMsg, setErrorMsg] = useState('');
   const [statusFilter, setStatusFilter] = useState<BookingStatus | 'all'>('all');
   const [dateFilter, setDateFilter] = useState('');
+  const [onlyOutstation, setOnlyOutstation] = useState(false);
   const [search, setSearch] = useState('');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
@@ -164,6 +167,7 @@ export function AdminPage() {
     const normQ = normalizeBookingQueryCode(search);
     return bookings.filter((b) => {
       if (b.status !== 'pending' && b.status !== 'confirmed') return false;
+      if (onlyOutstation && !parseOutstationNotes(b.notes).isOutstation) return false;
       if (dateFilter && b.bookingDate !== dateFilter) return false;
       if (q) {
         const code = formatBookingCode(b.id).toLowerCase();
@@ -172,12 +176,13 @@ export function AdminPage() {
           b.id.toLowerCase().includes(normQ) ||
           b.fullName.toLowerCase().includes(q) ||
           b.phone.toLowerCase().includes(q) ||
-          b.serviceName.toLowerCase().includes(q);
+          b.serviceName.toLowerCase().includes(q) ||
+          b.notes.toLowerCase().includes(q);
         if (!hit) return false;
       }
       return true;
     });
-  }, [bookings, dateFilter, search]);
+  }, [bookings, dateFilter, onlyOutstation, search]);
 
   const completedBookings = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -185,6 +190,7 @@ export function AdminPage() {
     return bookings
       .filter((b) => {
         if (b.status !== 'completed') return false;
+        if (onlyOutstation && !parseOutstationNotes(b.notes).isOutstation) return false;
         if (dateFilter && b.bookingDate !== dateFilter) return false;
         if (q) {
           const code = formatBookingCode(b.id).toLowerCase();
@@ -193,7 +199,8 @@ export function AdminPage() {
             b.id.toLowerCase().includes(normQ) ||
             b.fullName.toLowerCase().includes(q) ||
             b.phone.toLowerCase().includes(q) ||
-            b.serviceName.toLowerCase().includes(q);
+            b.serviceName.toLowerCase().includes(q) ||
+            b.notes.toLowerCase().includes(q);
           if (!hit) return false;
         }
         return true;
@@ -203,13 +210,14 @@ export function AdminPage() {
         const tb = new Date(b.completedAt || b.createdAt).getTime();
         return tb - ta;
       });
-  }, [bookings, dateFilter, search]);
+  }, [bookings, dateFilter, onlyOutstation, search]);
 
   const filteredAll = useMemo(() => {
     const q = search.trim().toLowerCase();
     const normQ = normalizeBookingQueryCode(search);
     return bookings.filter((b) => {
       if (statusFilter !== 'all' && b.status !== statusFilter) return false;
+      if (onlyOutstation && !parseOutstationNotes(b.notes).isOutstation) return false;
       if (dateFilter && b.bookingDate !== dateFilter) return false;
       if (q) {
         const code = formatBookingCode(b.id).toLowerCase();
@@ -218,12 +226,13 @@ export function AdminPage() {
           b.id.toLowerCase().includes(normQ) ||
           b.fullName.toLowerCase().includes(q) ||
           b.phone.toLowerCase().includes(q) ||
-          b.serviceName.toLowerCase().includes(q);
+          b.serviceName.toLowerCase().includes(q) ||
+          b.notes.toLowerCase().includes(q);
         if (!hit) return false;
       }
       return true;
     });
-  }, [bookings, statusFilter, dateFilter, search]);
+  }, [bookings, statusFilter, dateFilter, onlyOutstation, search]);
 
   // Booking ID Lookup matches
   const lookupMatches = useMemo(() => {
@@ -264,6 +273,11 @@ export function AdminPage() {
       ''
     );
   }, [inspectedBooking, profileEmails]);
+
+  const inspectedOutstation = useMemo(
+    () => (inspectedBooking ? parseOutstationNotes(inspectedBooking.notes) : null),
+    [inspectedBooking]
+  );
 
   const inspectedLifetimeStats = useMemo(() => {
     if (!inspectedBooking) return { totalVisits: 0, completedVisits: 0, totalSpend: 0 };
@@ -1079,15 +1093,61 @@ export function AdminPage() {
                       </div>
                     </div>
 
-                    {inspectedBooking.notes && (
-                      <div className="bg-[#FAF7F2] border border-[#E7DCD6] rounded-lg p-4 space-y-1">
-                        <p className="text-xs uppercase tracking-wider text-[#8C7A77]">
-                          Customer Notes
+                    {inspectedOutstation?.isOutstation ? (
+                      <div className="bg-[#F9F1F2] border border-[#D9C49C] rounded-lg p-4 space-y-2.5">
+                        <p className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider font-semibold text-[#A68246]">
+                          <MapPin className="w-3.5 h-3.5 text-[#8C3949]" />
+                          <span>Outstation Marriage Dispatch Details</span>
                         </p>
-                        <p className="text-sm text-[#241C1B] whitespace-pre-wrap">
-                          {inspectedBooking.notes}
-                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#241C1B]">
+                          <p>
+                            <span className="text-[#5F4F4D]">City:</span>{' '}
+                            <strong>{inspectedOutstation.city}</strong>
+                            {inspectedOutstation.approxKm
+                              ? ` (~${inspectedOutstation.approxKm})`
+                              : ''}
+                          </p>
+                          <p>
+                            <span className="text-[#5F4F4D]">Distance Zone:</span>{' '}
+                            {inspectedOutstation.distanceLabel}
+                          </p>
+                          <p>
+                            <span className="text-[#5F4F4D]">Ceremonies:</span>{' '}
+                            {inspectedOutstation.ceremonies.join(', ')}
+                          </p>
+                          <p>
+                            <span className="text-[#5F4F4D]">Looks:</span>{' '}
+                            <strong>{inspectedOutstation.looksCount}</strong>
+                          </p>
+                          <p className="sm:col-span-2">
+                            <span className="text-[#5F4F4D]">Venue:</span>{' '}
+                            {inspectedOutstation.venueAddress}
+                          </p>
+                          <p className="sm:col-span-2">
+                            <span className="text-[#5F4F4D]">Travel &amp; Stay:</span>{' '}
+                            {inspectedOutstation.travelArrangement}
+                            {inspectedOutstation.travelAllowanceText
+                              ? ` (${inspectedOutstation.travelAllowanceText})`
+                              : ''}
+                          </p>
+                        </div>
+                        {inspectedOutstation.customerNote && (
+                          <p className="text-xs text-[#4A3E3C] pt-1.5 border-t border-[#E5D5C5]">
+                            <strong>Client Note:</strong> {inspectedOutstation.customerNote}
+                          </p>
+                        )}
                       </div>
+                    ) : (
+                      inspectedBooking.notes && (
+                        <div className="bg-[#FAF7F2] border border-[#E7DCD6] rounded-lg p-4 space-y-1">
+                          <p className="text-xs uppercase tracking-wider text-[#8C7A77]">
+                            Customer Notes
+                          </p>
+                          <p className="text-sm text-[#241C1B] whitespace-pre-wrap">
+                            {inspectedBooking.notes}
+                          </p>
+                        </div>
+                      )
                     )}
 
                     {/* Owner Action Controls */}
@@ -1246,6 +1306,17 @@ export function AdminPage() {
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
+                    onClick={() => setOnlyOutstation((prev) => !prev)}
+                    className={`px-3 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                      onlyOutstation
+                        ? 'bg-[#A68246] text-white border-[#A68246]'
+                        : 'bg-[#FAF7F2] text-[#241C1B] border-[#E7DCD6] hover:bg-[#F9F1F2]'
+                    }`}
+                  >
+                    Outstation Marriage
+                  </button>
+                  <button
+                    type="button"
                     onClick={() =>
                       setDateFilter((prev) => (prev === todayISO ? '' : todayISO))
                     }
@@ -1264,12 +1335,13 @@ export function AdminPage() {
                     aria-label="Filter by date"
                     className="px-3 py-2 text-xs font-medium border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B] tabular-nums focus:outline-none focus:border-[#8C3949]"
                   />
-                  {(dateFilter || search) && (
+                  {(dateFilter || search || onlyOutstation) && (
                     <button
                       type="button"
                       onClick={() => {
                         setDateFilter('');
                         setSearch('');
+                        setOnlyOutstation(false);
                       }}
                       className="text-xs font-medium text-[#8C3949] underline underline-offset-2 cursor-pointer"
                     >
@@ -1314,6 +1386,7 @@ export function AdminPage() {
                 <div className="space-y-3">
                   {(activeTab === 'active' ? activeBookings : completedBookings).map((b) => {
                     const isCompleted = b.status === 'completed';
+                    const outstation = parseOutstationNotes(b.notes);
                     return (
                       <div
                         key={b.id}
@@ -1334,6 +1407,12 @@ export function AdminPage() {
                               ID: {formatBookingCode(b.id)}
                             </button>
                             <StatusLabel status={b.status} />
+                            {outstation.isOutstation && (
+                              <span className="inline-flex items-center gap-1 font-medium text-[#A68246]">
+                                <MapPin className="w-3 h-3" />
+                                Outstation · {outstation.city}
+                              </span>
+                            )}
                             {isCompleted && (
                               <span className="text-[11px] text-[#15803D] tabular-nums">
                                 Done{' '}
@@ -1370,8 +1449,13 @@ export function AdminPage() {
                             </span>
                           </div>
 
-                          {b.notes && (
-                            <p className="text-xs text-[#5F4F4D] italic">Note: {b.notes}</p>
+                          {outstation.isOutstation ? (
+                            <p className="text-xs text-[#5F4F4D]">
+                              Venue: {outstation.venueAddress} · {outstation.looksCount} look
+                              {outstation.looksCount > 1 ? 's' : ''} ({outstation.ceremonies.join(', ')})
+                            </p>
+                          ) : (
+                            b.notes && <p className="text-xs text-[#5F4F4D] italic">Note: {b.notes}</p>
                           )}
                         </div>
 
@@ -1803,6 +1887,18 @@ export function AdminPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
+                    onClick={() => setOnlyOutstation((prev) => !prev)}
+                    className={`px-3 py-2 text-xs font-medium rounded-md border transition-colors cursor-pointer whitespace-nowrap ${
+                      onlyOutstation
+                        ? 'bg-[#A68246] text-white border-[#A68246]'
+                        : 'bg-[#FAF7F2] text-[#241C1B] border-[#E7DCD6] hover:bg-[#F9F1F2]'
+                    }`}
+                  >
+                    Outstation Marriage
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() =>
                       setDateFilter((prev) => (prev === todayISO ? '' : todayISO))
                     }
@@ -1837,13 +1933,14 @@ export function AdminPage() {
                     className="px-3 py-2 text-xs font-medium border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B] tabular-nums focus:outline-none focus:border-[#8C3949]"
                   />
 
-                  {(statusFilter !== 'all' || dateFilter || search) && (
+                  {(statusFilter !== 'all' || dateFilter || search || onlyOutstation) && (
                     <button
                       type="button"
                       onClick={() => {
                         setStatusFilter('all');
                         setDateFilter('');
                         setSearch('');
+                        setOnlyOutstation(false);
                       }}
                       className="text-xs font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
                     >

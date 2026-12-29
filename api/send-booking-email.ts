@@ -118,7 +118,8 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   const bookingDate = String(body.bookingDate || '').trim().slice(0, 40);
   const timeSlot = String(body.timeSlot || '').trim().slice(0, 40);
   const phone = String(body.phone || '').trim().slice(0, 25);
-  const notes = String(body.notes || '').trim().slice(0, 600);
+  const notes = String(body.notes || '').trim().slice(0, 1500);
+  const isOutstationBooking = notes.startsWith('[OUTSTATION MARRIAGE BOOKING]');
 
   const ownerEmail = (
     process.env.ADMIN_EMAIL ||
@@ -140,7 +141,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   const formattedPrice = `₹${Math.max(0, servicePrice).toLocaleString('en-IN')} onwards`;
-  const subject = `Booking Confirmed (${bookingCode}) — ${STUDIO_NAME}`;
+  const subject = isOutstationBooking
+    ? `Outstation Marriage Booking Confirmed (${bookingCode}) — ${STUDIO_NAME}`
+    : `Booking Confirmed (${bookingCode}) — ${STUDIO_NAME}`;
 
   const textBody = [
     `Hello ${customerName},`,
@@ -205,7 +208,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           </table>
           ${
             notes
-              ? `<p style="margin:12px 0 0 0;padding-top:10px;border-top:1px solid #E7DCD6;font-size:12px;color:#5F4F4D;"><strong>Notes:</strong> ${escapeHtml(notes)}</p>`
+              ? `<p style="margin:12px 0 0 0;padding-top:10px;border-top:1px solid #E7DCD6;font-size:12px;color:#5F4F4D;line-height:1.55;"><strong>${isOutstationBooking ? 'Outstation Marriage & Venue Details:' : 'Notes:'}</strong><br/>${escapeHtml(notes).replace(/\r?\n/g, '<br/>')}</p>`
               : ''
           }
         </div>

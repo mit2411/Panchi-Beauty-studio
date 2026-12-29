@@ -58,6 +58,7 @@ export interface CreateBookingInput {
   fullName: string;
   phone: string;
   service: StudioService;
+  servicePriceOverride?: number;
   bookingDate: string;
   timeSlot: string;
   notes: string;
@@ -70,10 +71,17 @@ export async function createBooking(input: CreateBookingInput): Promise<BookingR
     full_name: input.fullName.trim().slice(0, 120),
     phone: input.phone.trim().slice(0, 20),
     service_name: input.service.name.slice(0, 200),
-    service_price: Number(input.service.price),
+    service_price: Math.max(
+      0,
+      Number(
+        input.servicePriceOverride !== undefined
+          ? input.servicePriceOverride
+          : input.service.price
+      )
+    ),
     booking_date: input.bookingDate,
     time_slot: input.timeSlot,
-    notes: input.notes.trim().slice(0, 600),
+    notes: input.notes.trim().slice(0, 1500),
     status: 'pending' as const,
   };
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Calendar, Clock, ArrowRight, Copy, Check, CheckCircle2 } from 'lucide-react';
+import { Calendar, Clock, ArrowRight, Copy, Check, CheckCircle2, MapPin } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -11,6 +11,7 @@ import {
   formatBookingCode,
 } from '../lib/bookings';
 import { formatINR } from '../lib/constants';
+import { parseOutstationNotes } from '../lib/outstation';
 import { StatusLabel } from '../components/StatusLabel';
 
 export function MyBookingsPage() {
@@ -92,6 +93,7 @@ export function MyBookingsPage() {
   const renderCard = (booking: BookingRecord, index: number) => {
     const code = formatBookingCode(booking.id);
     const isCompleted = booking.status === 'completed';
+    const outstation = parseOutstationNotes(booking.notes);
     return (
       <motion.article
         key={booking.id}
@@ -111,6 +113,12 @@ export function MyBookingsPage() {
         <div className="space-y-1.5 flex-1">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#5F4F4D]">
             <StatusLabel status={booking.status} />
+            {outstation.isOutstation && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="font-medium text-[#A68246]">Outstation Marriage</span>
+              </>
+            )}
             <span aria-hidden="true">·</span>
             <button
               type="button"
@@ -149,8 +157,28 @@ export function MyBookingsPage() {
             </span>
             <span>{booking.phone}</span>
           </div>
-          {booking.notes && (
-            <p className="text-xs text-[#5F4F4D] pt-1">Note: {booking.notes}</p>
+          {outstation.isOutstation ? (
+            <div className="mt-2 rounded-lg border border-[#E5D5C5] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-[#4A3E3C] space-y-1">
+              <p className="font-medium text-[#241C1B] inline-flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#8C3949] shrink-0" />
+                <span>
+                  {outstation.city}
+                  {outstation.distanceLabel ? ` · ${outstation.distanceLabel}` : ''}
+                </span>
+              </p>
+              {outstation.venueAddress && (
+                <p className="text-[#5F4F4D]">Venue: {outstation.venueAddress}</p>
+              )}
+              <p className="text-[#5F4F4D]">
+                Ceremonies: {outstation.ceremonies.join(', ')} · {outstation.looksCount}{' '}
+                {outstation.looksCount === 1 ? 'look' : 'looks'}
+              </p>
+              {outstation.customerNote && (
+                <p className="text-[#5F4F4D] italic">Note: {outstation.customerNote}</p>
+              )}
+            </div>
+          ) : (
+            booking.notes && <p className="text-xs text-[#5F4F4D] pt-1">Note: {booking.notes}</p>
           )}
         </div>
 

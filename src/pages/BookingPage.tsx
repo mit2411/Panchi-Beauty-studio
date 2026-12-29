@@ -1,7 +1,21 @@
-import { FormEvent, useMemo, useState } from 'react';
+import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Calendar, Clock, Phone, Copy, Check, Mail } from 'lucide-react';
+import {
+  CheckCircle2,
+  Calendar,
+  Clock,
+  Phone,
+  Copy,
+  Check,
+  Mail,
+  MapPin,
+  Sparkles,
+  Users,
+  Navigation,
+  Minus,
+  Plus,
+} from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -11,21 +25,41 @@ import {
 } from '../lib/bookings';
 import { STUDIO, TIME_SLOTS, formatINR, getTodayISO } from '../lib/constants';
 import { SERVICES, getServicesByCategory } from '../lib/services';
+import {
+  DISTANCE_TIERS,
+  DistanceTierId,
+  EXTRA_LOOK_UNIT_PRICE,
+  MARRIAGE_CEREMONIES,
+  TRAVEL_ARRANGEMENTS,
+  TravelArrangementId,
+  calculateOutstationEstimate,
+  parseOutstationNotes,
+  serializeOutstationNotes,
+} from '../lib/outstation';
+
+type BookingMode = 'studio' | 'outstation';
 
 export function BookingPage() {
   const { user, session } = useAuth();
   const { showToast } = useToast();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const initialMode: BookingMode =
+    searchParams.get('mode') === 'outstation' ? 'outstation' : 'studio';
 
   const initialServiceId = useMemo(() => {
     const requested = searchParams.get('service');
     if (requested && SERVICES.some((s) => s.id === requested)) {
       return requested;
     }
-    return SERVICES[12].id;
+    return 'luxe-glam-up-makeup-women';
   }, [searchParams]);
 
   const groupedServices = useMemo(() => getServicesByCategory(), []);
+  const makeupServices = useMemo(
+    () => SERVICES.filter((s) => s.category === 'Makeup'),
+    []
+  );
   const minDate = getTodayISO();
 
   const defaultName =
@@ -33,12 +67,24 @@ export function BookingPage() {
     user?.email?.split('@')[0] ||
     '';
 
+  const [mode, setMode] = useState<BookingMode>(initialMode);
   const [fullName, setFullName] = useState(defaultName);
   const [phone, setPhone] = useState('');
   const [serviceId, setServiceId] = useState(initialServiceId);
   const [bookingDate, setBookingDate] = useState(minDate);
   const [timeSlot, setTimeSlot] = useState(TIME_SLOTS[2]);
   const [notes, setNotes] = useState('');
+
+  // Long-distance / outstation marriage fields
+  const [destCity, setDestCity] = useState('');
+  const [distanceTierId, setDistanceTierId] = useState<DistanceTierId>('regional_150');
+  const [approxKm, setApproxKm] = useState('');
+  const [venueAddress, setVenueAddress] = useState('');
+  const [ceremonies, setCeremonies] = useState<string[]>(['Wedding Ceremony']);
+  const [looksCount, setLooksCount] = useState<number>(1);
+  const [travelArrangement, setTravelArrangement] =
+    useState<TravelArrangementId>('host_arranges');
+
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [copiedPass, setCopiedPass] = useState(false);
@@ -48,14 +94,54 @@ export function BookingPage() {
     servicePrice: number;
     bookingDate: string;
     timeSlot: string;
+    notes: string;
     emailSent: boolean;
     emailNote?: string;
   } | null>(null);
+
+  useEffect(() => {
+    const paramMode = searchParams.get('mode');
+    if (paramMode === 'outstation') {
+      setMode('outstation');
+    } else if (paramMode === 'studio') {
+      setMode('studio');
+    }
+  }, [searchParams]);
+
+  const handleModeSwitch = (nextMode: BookingMode) => {
+    setMode(nextMode);
+    setErrorMsg('');
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextMode === 'outstation') {
+      nextParams.set('mode', 'outstation');
+      if (!makeupServices.some((s) => s.id === serviceId)) {
+        setServiceId('luxe-glam-up-makeup-women');
+      }
+    } else {
+      nextParams.delete('mode');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const selectedService = useMemo(
     () => SERVICES.find((s) => s.id === serviceId) || SERVICES[0],
     [serviceId]
   );
+
+  const outstationEstimate = useMemo(
+    () => calculateOutstationEstimate(selectedService.price, looksCount, distanceTierId),
+    [selectedService.price, looksCount, distanceTierId]
+  );
+
+  const toggleCeremony = (ceremony: string) => {
+    setCeremonies((prev) =>
+      prev.includes(ceremony)
+        ? prev.length > 1
+          ? prev.filter((item) => item !== ceremony)
+          : prev
+        : [...prev, ceremony]
+    );
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -78,6 +164,38 @@ export function BookingPage() {
       return;
     }
 
+    let finalNotes = notes;
+    let priceOverride: number | undefined;
+
+    if (mode === 'outstation') {
+      if (destCity.trim().length < 2) {
+        setErrorMsg('Please enter the destination city or town for the marriage venue.');
+        return;
+      }
+      if (venueAddress.trim().length < 5) {
+        setErrorMsg('Please enter the wedding venue / hotel / banquet address.');
+        return;
+      }
+      if (ceremonies.length === 0) {
+        setErrorMsg('Please select at least one wedding ceremony.');
+        return;
+      }
+
+      priceOverride = outstationEstimate.totalEstimate;
+      finalNotes = serializeOutstationNotes({
+        city: destCity,
+        approxKm,
+        tierId: distanceTierId,
+        venueAddress,
+        ceremonies,
+        looksCount,
+        travelArrangement,
+        estimatedTotal: outstationEstimate.totalEstimate,
+        travelAllowance: outstationEstimate.travelAllowance,
+        customerNote: notes,
+      });
+    }
+
     setSubmitting(true);
     try {
       const saved = await createBooking({
@@ -86,9 +204,10 @@ export function BookingPage() {
         fullName,
         phone,
         service: selectedService,
+        servicePriceOverride: priceOverride,
         bookingDate,
         timeSlot,
-        notes,
+        notes: finalNotes,
       });
 
       const emailResult = await sendBookingConfirmationEmail({
@@ -103,6 +222,7 @@ export function BookingPage() {
         servicePrice: saved.servicePrice,
         bookingDate: saved.bookingDate,
         timeSlot: saved.timeSlot,
+        notes: saved.notes,
         emailSent: emailResult.sent,
         emailNote: emailResult.sent
           ? `Confirmation email sent to ${user.email}`
@@ -126,33 +246,82 @@ export function BookingPage() {
   };
 
   const bookingCode = confirmedRef ? formatBookingCode(confirmedRef.id) : '';
+  const confirmedOutstation = confirmedRef
+    ? parseOutstationNotes(confirmedRef.notes)
+    : null;
 
   const copyBookingCode = () => {
     if (!bookingCode || !navigator.clipboard) return;
-    navigator.clipboard.writeText(bookingCode).then(() => {
-      setCopiedPass(true);
-      showToast(`Booking ID ${bookingCode} copied!`, 'success');
-      setTimeout(() => setCopiedPass(false), 2000);
-    }).catch(() => {});
+    navigator.clipboard
+      .writeText(bookingCode)
+      .then(() => {
+        setCopiedPass(true);
+        showToast(`Booking ID ${bookingCode} copied!`, 'success');
+        setTimeout(() => setCopiedPass(false), 2000);
+      })
+      .catch(() => {});
   };
 
   return (
     <div className="bg-[#FAF7F2] min-h-[80vh]">
       <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
-        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-12 sm:py-14">
-          <div className="flex items-center gap-2.5 mb-2">
-            <span className="w-6 h-px bg-[#B08D57]" />
-            <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
-              Appointment Request
+        <div className="max-w-5xl mx-auto px-5 sm:px-8 py-12 sm:py-14 space-y-6">
+          <div>
+            <div className="flex items-center gap-2.5 mb-2">
+              <span className="w-6 h-px bg-[#B08D57]" />
+              <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
+                {mode === 'outstation'
+                  ? 'Destination & Outstation Marriage Team'
+                  : 'Appointment Request'}
+              </p>
+            </div>
+            <h1 className="font-serif text-4xl font-semibold text-[#241C1B] mb-2">
+              {mode === 'outstation'
+                ? 'Book Long-Distance Marriage Makeup'
+                : 'Book an Appointment'}
+            </h1>
+            <p className="text-sm text-[#5F4F4D] max-w-2xl">
+              {mode === 'outstation'
+                ? 'Our makeup artists travel from Godhra to your marriage city or destination venue. Share your venue city, wedding ceremonies, and schedule for an instant confirmed request.'
+                : "Reserve your preferred service and 30-minute time slot between 10:00 AM and 8:00 PM. You'll receive a Booking ID pass to show at studio reception."}
             </p>
           </div>
-          <h1 className="font-serif text-4xl font-semibold text-[#241C1B] mb-2">
-            Book an Appointment
-          </h1>
-          <p className="text-sm text-[#5F4F4D] max-w-xl">
-            Reserve your preferred service and 30-minute time slot between 10:00 AM and 8:00 PM.
-            You&apos;ll receive a Booking ID pass to show at studio reception.
-          </p>
+
+          {/* Mode Selector Tabs */}
+          <div
+            role="tablist"
+            aria-label="Booking type"
+            className="inline-flex flex-wrap gap-1.5 p-1 bg-white border border-[#E5D5C5] rounded-lg shadow-2xs"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'studio'}
+              onClick={() => handleModeSwitch('studio')}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                mode === 'studio'
+                  ? 'bg-[#8C3949] text-white shadow-2xs'
+                  : 'text-[#5F4F4D] hover:text-[#241C1B] hover:bg-[#FAF7F2]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Studio Visit (Godhra)</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'outstation'}
+              onClick={() => handleModeSwitch('outstation')}
+              className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                mode === 'outstation'
+                  ? 'bg-[#8C3949] text-white shadow-2xs'
+                  : 'text-[#5F4F4D] hover:text-[#241C1B] hover:bg-[#FAF7F2]'
+              }`}
+            >
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Long-Distance Marriage Makeup</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -168,11 +337,14 @@ export function BookingPage() {
               <CheckCircle2 className="w-6 h-6" />
             </div>
             <h2 className="font-serif text-3xl font-semibold text-[#241C1B]">
-              Booking Confirmed
+              {confirmedOutstation?.isOutstation
+                ? 'Outstation Marriage Booking Confirmed'
+                : 'Booking Confirmed'}
             </h2>
             <p className="text-sm text-[#5F4F4D] leading-relaxed">
-              Your appointment is saved in our system. Show this Booking ID at our studio
-              reception desk when you arrive.
+              {confirmedOutstation?.isOutstation
+                ? 'Your destination marriage makeup request is saved. Our studio owner will coordinate venue timing and travel logistics using your Booking ID.'
+                : 'Your appointment is saved in our system. Show this Booking ID at our studio reception desk when you arrive.'}
             </p>
             {confirmedRef.emailSent && confirmedRef.emailNote && (
               <div className="inline-flex items-center gap-2 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] px-3.5 py-2 text-xs font-medium text-[#15803D]">
@@ -183,7 +355,7 @@ export function BookingPage() {
             <div className="bg-[#F9F1F2] border border-[#E5D5C5] rounded-lg p-5 text-left text-sm space-y-2.5">
               <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-[#E7DCD6]">
                 <span className="text-xs uppercase tracking-wider text-[#A68246] font-medium">
-                  Reception Pass ID
+                  Booking Pass ID
                 </span>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-base font-bold text-[#8C3949] tabular-nums tracking-wider">
@@ -209,14 +381,35 @@ export function BookingPage() {
                   {confirmedRef.serviceName}
                 </span>
               </div>
+              {confirmedOutstation?.isOutstation && (
+                <>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#5F4F4D]">Destination City</span>
+                    <span className="font-medium text-[#241C1B] text-right">
+                      {confirmedOutstation.city}
+                      {confirmedOutstation.distanceLabel
+                        ? ` (${confirmedOutstation.distanceLabel})`
+                        : ''}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#5F4F4D]">Ceremonies &amp; Looks</span>
+                    <span className="font-medium text-[#241C1B] text-right">
+                      {confirmedOutstation.ceremonies.join(', ')} ·{' '}
+                      {confirmedOutstation.looksCount} look
+                      {confirmedOutstation.looksCount > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between gap-4">
-                <span className="text-[#5F4F4D]">Starting Price</span>
+                <span className="text-[#5F4F4D]">Estimated Total</span>
                 <span className="font-medium text-[#241C1B] tabular-nums">
                   {formatINR(confirmedRef.servicePrice)} onwards
                 </span>
               </div>
               <div className="flex justify-between gap-4">
-                <span className="text-[#5F4F4D]">Date &amp; Time</span>
+                <span className="text-[#5F4F4D]">Date &amp; Ready Time</span>
                 <span className="font-medium text-[#241C1B] tabular-nums">
                   {confirmedRef.bookingDate} · {confirmedRef.timeSlot}
                 </span>
@@ -283,7 +476,7 @@ export function BookingPage() {
                     htmlFor="booking-phone"
                     className="block text-xs font-medium text-[#241C1B] mb-1.5"
                   >
-                    Phone Number *
+                    Phone / WhatsApp Number *
                   </label>
                   <input
                     id="booking-phone"
@@ -302,7 +495,7 @@ export function BookingPage() {
                   htmlFor="booking-service"
                   className="block text-xs font-medium text-[#241C1B] mb-1.5"
                 >
-                  Select Service *
+                  {mode === 'outstation' ? 'Select Marriage Makeup Package *' : 'Select Service *'}
                 </label>
                 <select
                   id="booking-service"
@@ -311,17 +504,218 @@ export function BookingPage() {
                   onChange={(e) => setServiceId(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
                 >
-                  {groupedServices.map((group) => (
-                    <optgroup key={group.category} label={group.category}>
-                      {group.services.map((service) => (
-                        <option key={service.id} value={service.id}>
-                          {service.name} — {formatINR(service.price)} onwards
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
+                  {mode === 'outstation' ? (
+                    <>
+                      <optgroup label="Marriage & Event Makeup">
+                        {makeupServices.map((service) => (
+                          <option key={service.id} value={service.id}>
+                            {service.name} — {formatINR(service.price)} base look
+                          </option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Pre-Wedding Skin & Hair Add-Ons">
+                        {groupedServices
+                          .filter((g) => g.category !== 'Makeup')
+                          .map((group) =>
+                            group.services.map((service) => (
+                              <option key={service.id} value={service.id}>
+                                {service.name} ({group.category}) — {formatINR(service.price)}
+                              </option>
+                            ))
+                          )}
+                      </optgroup>
+                    </>
+                  ) : (
+                    groupedServices.map((group) => (
+                      <optgroup key={group.category} label={group.category}>
+                        {group.services.map((service) => (
+                          <option key={service.id} value={service.id}>
+                            {service.name} — {formatINR(service.price)} onwards
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))
+                  )}
                 </select>
               </div>
+
+              {mode === 'outstation' && (
+                <div className="rounded-xl border border-[#E5D5C5] bg-[#FAF7F2] p-5 space-y-5">
+                  <div className="flex items-center justify-between gap-3 border-b border-[#E7DCD6] pb-3">
+                    <div>
+                      <p className="text-[11px] font-medium tracking-[0.14em] uppercase text-[#A68246]">
+                        Destination &amp; Venue Details
+                      </p>
+                      <h2 className="font-serif text-lg font-semibold text-[#241C1B]">
+                        Outstation Marriage Travel Plan
+                      </h2>
+                    </div>
+                    <MapPin className="w-5 h-5 text-[#8C3949] shrink-0" />
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label
+                        htmlFor="outstation-city"
+                        className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                      >
+                        Destination City / Town *
+                      </label>
+                      <input
+                        id="outstation-city"
+                        type="text"
+                        required
+                        value={destCity}
+                        onChange={(e) => setDestCity(e.target.value)}
+                        placeholder="e.g. Vadodara, Ahmedabad, Surat, Udaipur"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-white text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                      />
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="outstation-km"
+                        className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                      >
+                        Approx Distance from Godhra (km)
+                      </label>
+                      <input
+                        id="outstation-km"
+                        type="number"
+                        min={1}
+                        max={3000}
+                        value={approxKm}
+                        onChange={(e) => setApproxKm(e.target.value)}
+                        placeholder="e.g. 120"
+                        className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-white text-[#241C1B] tabular-nums focus:outline-none focus:border-[#8C3949]"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="distance-tier"
+                      className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                    >
+                      Distance Zone *
+                    </label>
+                    <select
+                      id="distance-tier"
+                      value={distanceTierId}
+                      onChange={(e) => setDistanceTierId(e.target.value as DistanceTierId)}
+                      className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-white text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                    >
+                      {DISTANCE_TIERS.map((tier) => (
+                        <option key={tier.id} value={tier.id}>
+                          {tier.label} ({tier.examples}) — Est. {formatINR(tier.travelAllowance)} travel
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[11px] text-[#5F4F4D] mt-1">
+                      {outstationEstimate.tier.note}
+                    </p>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="venue-address"
+                      className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                    >
+                      Marriage Venue / Hotel / Banquet Full Address *
+                    </label>
+                    <input
+                      id="venue-address"
+                      type="text"
+                      required
+                      value={venueAddress}
+                      onChange={(e) => setVenueAddress(e.target.value)}
+                      placeholder="Venue / resort / hotel name, area, landmark & pincode"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-white text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                    />
+                  </div>
+
+                  <div>
+                    <span className="block text-xs font-medium text-[#241C1B] mb-2">
+                      Select Ceremonies *
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {MARRIAGE_CEREMONIES.map((ceremony) => {
+                        const active = ceremonies.includes(ceremony);
+                        return (
+                          <button
+                            key={ceremony}
+                            type="button"
+                            onClick={() => toggleCeremony(ceremony)}
+                            aria-pressed={active}
+                            className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#8C3949] text-white border-[#8C3949]'
+                                : 'bg-white text-[#5F4F4D] border-[#E7DCD6] hover:border-[#C7A76C] hover:text-[#241C1B]'
+                            }`}
+                          >
+                            {ceremony}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <span className="block text-xs font-medium text-[#241C1B] mb-1.5">
+                        Total People / Looks Getting Ready *
+                      </span>
+                      <div className="inline-flex items-center gap-3 bg-white border border-[#E7DCD6] rounded-md px-3 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setLooksCount((c) => Math.max(1, c - 1))}
+                          aria-label="Decrease number of looks"
+                          className="w-7 h-7 rounded border border-[#E7DCD6] flex items-center justify-center text-[#241C1B] hover:bg-[#FAF7F2] cursor-pointer"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="font-mono text-sm font-semibold text-[#241C1B] tabular-nums min-w-[2.5rem] text-center">
+                          {looksCount} {looksCount === 1 ? 'look' : 'looks'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setLooksCount((c) => Math.min(20, c + 1))}
+                          aria-label="Increase number of looks"
+                          className="w-7 h-7 rounded border border-[#E7DCD6] flex items-center justify-center text-[#241C1B] hover:bg-[#FAF7F2] cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-[#5F4F4D] mt-1">
+                        Extra family/sider looks estimated at {formatINR(EXTRA_LOOK_UNIT_PRICE)} each
+                      </p>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="travel-arrangement"
+                        className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                      >
+                        Travel &amp; Stay Arrangement *
+                      </label>
+                      <select
+                        id="travel-arrangement"
+                        value={travelArrangement}
+                        onChange={(e) =>
+                          setTravelArrangement(e.target.value as TravelArrangementId)
+                        }
+                        className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-white text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                      >
+                        {TRAVEL_ARRANGEMENTS.map((opt) => (
+                          <option key={opt.id} value={opt.id}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 <div>
@@ -329,7 +723,7 @@ export function BookingPage() {
                     htmlFor="booking-date"
                     className="block text-xs font-medium text-[#241C1B] mb-1.5"
                   >
-                    Preferred Date *
+                    {mode === 'outstation' ? 'Marriage / Event Date *' : 'Preferred Date *'}
                   </label>
                   <input
                     id="booking-date"
@@ -347,7 +741,7 @@ export function BookingPage() {
                     htmlFor="booking-time"
                     className="block text-xs font-medium text-[#241C1B] mb-1.5"
                   >
-                    Time Slot *
+                    {mode === 'outstation' ? 'Artist Reporting / Ready-By Time *' : 'Time Slot *'}
                   </label>
                   <select
                     id="booking-time"
@@ -370,15 +764,21 @@ export function BookingPage() {
                   htmlFor="booking-notes"
                   className="block text-xs font-medium text-[#241C1B] mb-1.5"
                 >
-                  Notes (optional)
+                  {mode === 'outstation'
+                    ? 'Outfit Colours, Draping / Hair Requests (optional)'
+                    : 'Notes (optional)'}
                 </label>
                 <textarea
                   id="booking-notes"
                   rows={3}
-                  maxLength={600}
+                  maxLength={450}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Share any special requests, event timing, or preferred stylist notes..."
+                  placeholder={
+                    mode === 'outstation'
+                      ? 'Mention outfit shades, saree/lehenga draping, floral hair preference, or multi-day dates...'
+                      : 'Share any special requests, event timing, or preferred stylist notes...'
+                  }
                   className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949] resize-y"
                 />
               </div>
@@ -389,7 +789,11 @@ export function BookingPage() {
                   disabled={submitting}
                   className="w-full sm:w-auto px-8 py-3 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
                 >
-                  {submitting ? 'Submitting Request...' : 'Confirm Booking Request'}
+                  {submitting
+                    ? 'Submitting Request...'
+                    : mode === 'outstation'
+                      ? 'Confirm Outstation Marriage Booking'
+                      : 'Confirm Booking Request'}
                 </button>
               </div>
             </form>
@@ -397,7 +801,7 @@ export function BookingPage() {
             <aside className="lg:col-span-4 bg-[#F9F1F2] border border-[#E5D5C5] rounded-xl p-6 space-y-5 shadow-2xs">
               <div>
                 <p className="text-xs font-medium tracking-[0.14em] uppercase text-[#A68246] mb-1">
-                  Booking Summary
+                  {mode === 'outstation' ? 'Outstation Package Summary' : 'Booking Summary'}
                 </p>
                 <h2 className="font-serif text-xl font-semibold text-[#241C1B]">
                   {selectedService.name}
@@ -409,27 +813,91 @@ export function BookingPage() {
                 {selectedService.description}
               </p>
 
-              <div className="pt-4 border-t border-[#E5D5C5] space-y-2.5 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-[#5F4F4D]">Estimated Price</span>
-                  <span className="font-semibold text-[#241C1B] tabular-nums">
-                    {formatINR(selectedService.price)} onwards
-                  </span>
+              {mode === 'outstation' ? (
+                <div className="pt-4 border-t border-[#E5D5C5] space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#5F4F4D]">Base Makeup Look</span>
+                    <span className="font-medium text-[#241C1B] tabular-nums">
+                      {formatINR(selectedService.price)}
+                    </span>
+                  </div>
+                  {outstationEstimate.extraLooks > 0 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#5F4F4D]">
+                        +{outstationEstimate.extraLooks} Extra Look
+                        {outstationEstimate.extraLooks > 1 ? 's' : ''}
+                      </span>
+                      <span className="font-medium text-[#241C1B] tabular-nums">
+                        {formatINR(outstationEstimate.extraLooksTotal)}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#5F4F4D]">
+                      Travel ({outstationEstimate.tier.label})
+                    </span>
+                    <span className="font-medium text-[#241C1B] tabular-nums">
+                      {formatINR(outstationEstimate.travelAllowance)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-[#E5D5C5] text-sm">
+                    <span className="font-medium text-[#241C1B]">Est. Package Total</span>
+                    <span className="font-semibold text-[#8C3949] tabular-nums">
+                      {formatINR(outstationEstimate.totalEstimate)} onwards
+                    </span>
+                  </div>
+
+                  <div className="pt-2 space-y-1.5 text-[#5F4F4D]">
+                    {destCity.trim() && (
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-3.5 h-3.5 text-[#B08D57] shrink-0" />
+                        <span className="truncate">{destCity.trim()}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <Users className="w-3.5 h-3.5 text-[#B08D57] shrink-0" />
+                      <span>
+                        {looksCount} {looksCount === 1 ? 'person' : 'people'} ·{' '}
+                        {ceremonies.length}{' '}
+                        {ceremonies.length === 1 ? 'ceremony' : 'ceremonies'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 tabular-nums">
+                      <Calendar className="w-3.5 h-3.5 text-[#B08D57] shrink-0" />
+                      <span>
+                        {bookingDate} · {timeSlot}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-[#655553] leading-relaxed pt-1">
+                    Final outstation travel, lodging, and advance schedule are confirmed with the
+                    studio owner over call after submission.
+                  </p>
                 </div>
-                <div className="flex items-center gap-2 text-xs text-[#5F4F4D] tabular-nums">
-                  <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
-                  <span>{bookingDate}</span>
+              ) : (
+                <div className="pt-4 border-t border-[#E5D5C5] space-y-2.5 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[#5F4F4D]">Estimated Price</span>
+                    <span className="font-semibold text-[#241C1B] tabular-nums">
+                      {formatINR(selectedService.price)} onwards
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-[#5F4F4D] tabular-nums">
+                    <Calendar className="w-3.5 h-3.5 text-[#B08D57]" />
+                    <span>{bookingDate}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-[#5F4F4D] tabular-nums">
+                    <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
+                    <span>{timeSlot}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 text-xs text-[#5F4F4D] tabular-nums">
-                  <Clock className="w-3.5 h-3.5 text-[#B08D57]" />
-                  <span>{timeSlot}</span>
-                </div>
-              </div>
+              )}
 
               <div className="pt-4 border-t border-[#E5D5C5] text-xs text-[#5F4F4D] space-y-1.5">
                 <p className="inline-flex items-center gap-1.5 font-medium text-[#241C1B]">
                   <Phone className="w-3.5 h-3.5 text-[#B08D57]" />
-                  <span>Need help choosing?</span>
+                  <span>Need help planning travel or looks?</span>
                 </p>
                 <p className="tabular-nums">Call {STUDIO.phones.join(' · ')}</p>
               </div>

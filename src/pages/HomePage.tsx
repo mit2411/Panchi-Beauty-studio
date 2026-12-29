@@ -8,6 +8,7 @@ import {
   Instagram,
   Mail,
   MapPin,
+  Navigation,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -319,6 +320,37 @@ export function HomePage() {
             </motion.article>
           ))}
         </div>
+
+        {/* Outstation / Long-Distance Marriage Makeup Callout */}
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: 0.45, ease: revealEase }}
+          className="mt-12 bg-[#F9F1F2] border border-[#E5D5C5] rounded-2xl p-7 sm:p-9 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-2xs"
+        >
+          <div className="space-y-2 max-w-2xl">
+            <p className="inline-flex items-center gap-2 text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Outstation &amp; Destination Weddings</span>
+            </p>
+            <h3 className="font-serif text-2xl sm:text-3xl font-semibold text-[#241C1B]">
+              Booking Makeup for a Long-Distance Marriage?
+            </h3>
+            <p className="text-sm text-[#5F4F4D] leading-relaxed">
+              Our studio artists travel from Godhra to Vadodara, Ahmedabad, Surat, Udaipur, and
+              destination venues across Gujarat and nearby states. Enter your city, ceremonies,
+              and family looks for an instant travel estimate.
+            </p>
+          </div>
+          <Link
+            to="/booking?mode=outstation"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors whitespace-nowrap shrink-0 shadow-xs"
+          >
+            <span>Book Outstation Marriage Makeup</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </motion.div>
       </section>
 
       {/* 4. Why Choose Us — Luxury dark espresso atelier band */}

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Search, ArrowRight, X } from 'lucide-react';
+import { Search, ArrowRight, X, Navigation } from 'lucide-react';
 import { formatINR } from '../lib/constants';
 import {
   SERVICES,
@@ -75,6 +75,32 @@ export function ServicesPage() {
             </Link>
           </div>
         </motion.div>
+      </section>
+
+      {/* Outstation Marriage Callout */}
+      <section className="max-w-7xl mx-auto px-5 sm:px-8 pt-8">
+        <div className="bg-[#F9F1F2] border border-[#E5D5C5] rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-[0.14em] uppercase text-[#A68246]">
+              <Navigation className="w-3.5 h-3.5" />
+              <span>Outstation &amp; Destination Marriage Travel</span>
+            </p>
+            <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#241C1B]">
+              Need Makeup Team at Your Marriage Venue Outside Godhra?
+            </h2>
+            <p className="text-xs sm:text-sm text-[#5F4F4D]">
+              Select your destination city, distance zone, ceremonies, and total family looks in
+              our dedicated Long-Distance Marriage booking flow.
+            </p>
+          </div>
+          <Link
+            to="/booking?mode=outstation"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>Book Outstation Makeup</span>
+            <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
       </section>
 
       {/* Filter & search controls */}
