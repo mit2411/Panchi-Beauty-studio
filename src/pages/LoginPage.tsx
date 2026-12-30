@@ -124,10 +124,16 @@ export function LoginPage() {
       const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
       const errCode = (error as { code?: string })?.code;
       const lower = msg.toLowerCase();
-      if (lower.includes('failed to fetch') || lower.includes('fetch')) {
-        setErrorMsg(
-          `Unable to reach the server (${DEFAULT_SUPABASE_URL}). Please check your internet connection and try again.`
-        );
+      if (lower === 'failed to fetch' || lower.includes('networkerror') || lower.includes('load failed')) {
+        if (tab === 'login') {
+          setErrorMsg(
+            `Unable to connect to the login server (${DEFAULT_SUPABASE_URL}). Please refresh the page, check your internet connection, or try turning off any VPN / ad-blocker.`
+          );
+        } else {
+          setErrorMsg(
+            'Unable to reach the verification mail server right now (possible network timeout). Please check your inbox/spam first — if no code arrived, wait a few seconds and try again.'
+          );
+        }
       } else if (errCode === 'ACCOUNT_EXISTS' || lower.includes('already exists')) {
         setAccountExistsEmail(email.trim());
         setErrorMsg(msg);
