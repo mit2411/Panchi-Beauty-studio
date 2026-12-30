@@ -94,7 +94,9 @@ export function format12HourTo24Hour(time12: string): string {
 export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
 
 export function formatINR(amount: number): string {
-  return `₹${amount.toLocaleString('en-IN')}`;
+  const numeric = Number(amount);
+  const safe = Number.isFinite(numeric) && numeric > 0 ? numeric : 0;
+  return `₹${safe.toLocaleString('en-IN')}`;
 }
 
 export function getTodayISO(): string {
