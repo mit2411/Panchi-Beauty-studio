@@ -26,6 +26,14 @@ interface AuthContextValue {
   resendSignupOtp: (email: string, fullName?: string, password?: string) => Promise<{
     cooldownSeconds?: number;
   }>;
+  requestPasswordResetOtp: (email: string) => Promise<{
+    cooldownSeconds?: number;
+  }>;
+  verifyPasswordResetOtp: (
+    email: string,
+    code: string,
+    newPassword: string
+  ) => Promise<User>;
   resetPasswordForEmail: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -111,11 +119,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signInWithEmail = async (email: string, password: string) => {
     const client = requireSupabase();
     const { data, error } = await client.auth.signInWithPassword({
-      email: email.trim(),
+      email: email.trim().toLowerCase(),
       password,
     });
     if (error || !data.user) {
-      throw new Error(error?.message || 'Invalid email or password.');
+      const msg = error?.message || 'Invalid email or password.';
+      if (msg.toLowerCase().includes('invalid login credentials')) {
+        throw new Error(
+          'Invalid email or password. If you do not remember your password, tap "Forgot Password?" to verify via email code and set a new one.'
+        );
+      }
+      throw new Error(msg);
     }
     return data.user;
   };
@@ -134,11 +148,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
     if (!resp.ok) {
-      throw new Error(
+      const err = new Error(
         typeof data.error === 'string' && data.error
           ? data.error
           : 'Unable to send or verify email code. Please try again.'
-      );
+      ) as Error & { code?: string };
+      if (typeof data.code === 'string') {
+        err.code = data.code;
+      }
+      throw err;
     }
     return data;
   };
@@ -221,6 +239,57 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   };
 
+  const requestPasswordResetOtp = async (email: string) => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail) {
+      throw new Error('Please enter your email address first.');
+    }
+    const data = await callSignupOtpApi({
+      action: 'reset_send',
+      email: cleanEmail,
+    });
+    return {
+      cooldownSeconds:
+        typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 45,
+    };
+  };
+
+  const verifyPasswordResetOtp = async (
+    email: string,
+    code: string,
+    newPassword: string
+  ) => {
+    const client = requireSupabase();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanCode = code.replace(/\s+/g, '');
+    if (!cleanEmail) {
+      throw new Error('Email address is missing. Please try again.');
+    }
+    if (!/^\d{6}$/.test(cleanCode)) {
+      throw new Error('Please enter the 6-digit reset code sent to your email.');
+    }
+    if (newPassword.length < 6) {
+      throw new Error('New password must be at least 6 characters.');
+    }
+    await callSignupOtpApi({
+      action: 'reset_verify',
+      email: cleanEmail,
+      code: cleanCode,
+      password: newPassword,
+    });
+    const { data, error } = await client.auth.signInWithPassword({
+      email: cleanEmail,
+      password: newPassword,
+    });
+    if (error || !data.user) {
+      throw new Error(
+        error?.message ||
+          'Password updated! Please sign in with your email and new password.'
+      );
+    }
+    return data.user;
+  };
+
   const resetPasswordForEmail = async (email: string) => {
     const client = requireSupabase();
     const trimmed = email.trim();
@@ -275,6 +344,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signUpWithEmail,
     verifySignupOtp,
     resendSignupOtp,
+    requestPasswordResetOtp,
+    verifyPasswordResetOtp,
     resetPasswordForEmail,
     updatePassword,
     signOut,

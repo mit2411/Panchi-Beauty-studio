@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import { Client as PgClient } from 'pg';
 import { createClient } from '@supabase/supabase-js';
-import { sendSignupOtpEmail } from './_email.js';
+import { sendPasswordResetOtpEmail, sendSignupOtpEmail } from './_email.js';
 
 interface ApiRequest {
   method?: string;
@@ -187,12 +187,16 @@ async function ensureOtpTable(client: PgClient): Promise<void> {
       email TEXT PRIMARY KEY,
       full_name TEXT NOT NULL,
       code_hash TEXT NOT NULL,
+      purpose TEXT NOT NULL DEFAULT 'signup',
       attempts INTEGER NOT NULL DEFAULT 0,
       expires_at TIMESTAMPTZ NOT NULL,
       last_sent_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  await client.query(
+    `ALTER TABLE public.signup_verifications ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT 'signup';`
+  );
   // Enable RLS with no public policies so browser anon keys cannot read or modify OTP rows.
   await client.query(`ALTER TABLE public.signup_verifications ENABLE ROW LEVEL SECURITY;`);
 }
@@ -292,9 +296,9 @@ async function activateSupabaseUserViaPg(
       `
         UPDATE auth.users
         SET
-          encrypted_password = ${cryptFn}($1, ${saltFn}('bf')),
+          encrypted_password = ${cryptFn}($1, ${saltFn}('bf', 10)),
           email_confirmed_at = COALESCE(email_confirmed_at, NOW()),
-          raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || jsonb_build_object('full_name', $2::text),
+          raw_user_meta_data = COALESCE(raw_user_meta_data, '{}'::jsonb) || CASE WHEN $2::text <> '' THEN jsonb_build_object('full_name', $2::text) ELSE '{}'::jsonb END,
           raw_app_meta_data = COALESCE(raw_app_meta_data, '{}'::jsonb) || '{"provider":"email","providers":["email"]}'::jsonb,
           updated_at = NOW()
         WHERE id = $3::uuid;
@@ -326,7 +330,7 @@ async function activateSupabaseUserViaPg(
       `'authenticated'`,
       `'authenticated'`,
       `$2::text`,
-      `${cryptFn}($3, ${saltFn}('bf'))`,
+      `${cryptFn}($3, ${saltFn}('bf', 10))`,
       `NOW()`,
       `'{"provider":"email","providers":["email"]}'::jsonb`,
       `jsonb_build_object('full_name', $4::text)`,
@@ -472,30 +476,59 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     pg = await openPgClient();
     await ensureOtpTable(pg);
 
-    if (action === 'send') {
+    if (action === 'send' || action === 'reset_send') {
+      const isReset = action === 'reset_send';
+      const purpose = isReset ? 'reset' : 'signup';
       const fullName = String(body.name || '').trim().slice(0, 120);
       const password = String(body.password || '');
 
-      // Check existing account status in auth.users
-      const existingUserRes = await pg.query<{ id: string; email_confirmed_at: string | null }>(
-        `SELECT id, email_confirmed_at FROM auth.users WHERE lower(email) = $1 LIMIT 1;`,
+      const authColsRes = await pg.query<{ column_name: string }>(`
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'auth' AND table_name = 'users' AND column_name = 'deleted_at';
+      `);
+      const deletedFilter = authColsRes.rows.length > 0 ? 'AND deleted_at IS NULL' : '';
+
+      const existingUserRes = await pg.query<{
+        id: string;
+        email_confirmed_at: string | null;
+        meta_name: string | null;
+      }>(
+        `
+          SELECT id, email_confirmed_at, raw_user_meta_data->>'full_name' AS meta_name
+          FROM auth.users
+          WHERE lower(email) = $1 ${deletedFilter}
+          LIMIT 1;
+        `,
         [email]
       );
       const existingUser = existingUserRes.rows[0];
-      if (existingUser && existingUser.email_confirmed_at) {
-        res.status(409).json({
-          error: 'An account with this email already exists. Please sign in or reset your password.',
-        });
-        return;
-      }
 
-      if (!existingUser && fullName.length < 2) {
-        res.status(400).json({ error: 'Please enter your full name.' });
-        return;
-      }
-      if (password && password.length < 6) {
-        res.status(400).json({ error: 'Password must be at least 6 characters.' });
-        return;
+      if (isReset) {
+        if (!existingUser) {
+          res.status(404).json({
+            code: 'ACCOUNT_NOT_FOUND',
+            error: 'No account found with this email. Please create a new account.',
+          });
+          return;
+        }
+      } else {
+        if (existingUser && existingUser.email_confirmed_at) {
+          res.status(409).json({
+            code: 'ACCOUNT_EXISTS',
+            error:
+              'This email already exists in our system. Tap "Reset Password via Code" below to verify your email and set a new password.',
+          });
+          return;
+        }
+        if (!existingUser && fullName.length < 2) {
+          res.status(400).json({ error: 'Please enter your full name.' });
+          return;
+        }
+        if (password && password.length < 6) {
+          res.status(400).json({ error: 'Password must be at least 6 characters.' });
+          return;
+        }
       }
 
       const prevRes = await pg.query<{ seconds_ago: number; full_name: string }>(
@@ -519,15 +552,21 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         return;
       }
 
-      const resolvedName = fullName || prev?.full_name || 'Guest';
+      const resolvedName = fullName || existingUser?.meta_name || prev?.full_name || 'Guest';
       const code = String(crypto.randomInt(100000, 1000000));
       const codeHash = hashOtp(code);
 
-      const emailResult = await sendSignupOtpEmail({
-        targetEmail: rawEmail,
-        fullName: resolvedName,
-        code,
-      });
+      const emailResult = isReset
+        ? await sendPasswordResetOtpEmail({
+            targetEmail: rawEmail,
+            fullName: resolvedName,
+            code,
+          })
+        : await sendSignupOtpEmail({
+            targetEmail: rawEmail,
+            fullName: resolvedName,
+            code,
+          });
 
       if (!emailResult.sent) {
         res.status(emailResult.configured ? 502 : 500).json({
@@ -541,29 +580,33 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
 
       await pg.query(
         `
-          INSERT INTO public.signup_verifications (email, full_name, code_hash, attempts, expires_at, last_sent_at)
-          VALUES ($1, $2, $3, 0, NOW() + ($4 || ' minutes')::interval, NOW())
+          INSERT INTO public.signup_verifications (email, full_name, code_hash, purpose, attempts, expires_at, last_sent_at)
+          VALUES ($1, $2, $3, $4, 0, NOW() + ($5 || ' minutes')::interval, NOW())
           ON CONFLICT (email) DO UPDATE
           SET
             full_name = EXCLUDED.full_name,
             code_hash = EXCLUDED.code_hash,
+            purpose = EXCLUDED.purpose,
             attempts = 0,
             expires_at = EXCLUDED.expires_at,
             last_sent_at = NOW();
         `,
-        [email, resolvedName, codeHash, String(OTP_TTL_MINUTES)]
+        [email, resolvedName, codeHash, purpose, String(OTP_TTL_MINUTES)]
       );
 
       res.status(200).json({
         ok: true,
         email: rawEmail,
+        purpose,
         expiresInMinutes: OTP_TTL_MINUTES,
         cooldownSeconds: RESEND_COOLDOWN_SECONDS,
       });
       return;
     }
 
-    if (action === 'verify') {
+    if (action === 'verify' || action === 'reset_verify') {
+      const isReset = action === 'reset_verify';
+      const expectedPurpose = isReset ? 'reset' : 'signup';
       const code = String(body.code || '').replace(/\s+/g, '');
       const password = String(body.password || '');
       const inputName = String(body.name || '').trim().slice(0, 120);
@@ -580,11 +623,12 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const otpRes = await pg.query<{
         full_name: string;
         code_hash: string;
+        purpose: string;
         attempts: number;
         is_expired: boolean;
       }>(
         `
-          SELECT full_name, code_hash, attempts, (expires_at < NOW()) AS is_expired
+          SELECT full_name, code_hash, purpose, attempts, (expires_at < NOW()) AS is_expired
           FROM public.signup_verifications
           WHERE email = $1
           LIMIT 1;
@@ -592,7 +636,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         [email]
       );
       const otpRow = otpRes.rows[0];
-      if (!otpRow) {
+      if (!otpRow || otpRow.purpose !== expectedPurpose) {
         res.status(400).json({
           error: 'No active verification code found for this email. Please tap "Resend Verification Code".',
         });
@@ -630,21 +674,38 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         return;
       }
 
-      // Check existing user in auth.users
+      const authColsRes = await pg.query<{ column_name: string }>(`
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'auth' AND table_name = 'users' AND column_name = 'deleted_at';
+      `);
+      const deletedFilter = authColsRes.rows.length > 0 ? 'AND deleted_at IS NULL' : '';
+
       const existingUserRes = await pg.query<{ id: string; email_confirmed_at: string | null }>(
-        `SELECT id, email_confirmed_at FROM auth.users WHERE lower(email) = $1 LIMIT 1;`,
+        `SELECT id, email_confirmed_at FROM auth.users WHERE lower(email) = $1 ${deletedFilter} LIMIT 1;`,
         [email]
       );
       const existingUser = existingUserRes.rows[0];
-      if (existingUser && existingUser.email_confirmed_at) {
+
+      if (isReset) {
+        if (!existingUser) {
+          await pg.query(`DELETE FROM public.signup_verifications WHERE email = $1;`, [email]);
+          res.status(404).json({
+            error: 'No account found with this email. Please create a new account.',
+          });
+          return;
+        }
+      } else if (existingUser && existingUser.email_confirmed_at) {
         await pg.query(`DELETE FROM public.signup_verifications WHERE email = $1;`, [email]);
         res.status(409).json({
-          error: 'An account with this email already exists. Please sign in instead.',
+          code: 'ACCOUNT_EXISTS',
+          error:
+            'This email already exists in our system. Please use "Forgot Password?" to verify your email and set a new password.',
         });
         return;
       }
 
-      const finalName = inputName || otpRow.full_name || 'Guest';
+      const finalName = inputName || otpRow.full_name || '';
 
       // Prefer official Supabase Admin API when SUPABASE_SERVICE_ROLE_KEY is configured.
       const usedAdminApi = await activateSupabaseUserViaAdminApi(
@@ -677,6 +738,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       res.status(200).json({
         ok: true,
         verified: true,
+        purpose: expectedPurpose,
         email: rawEmail,
       });
       return;

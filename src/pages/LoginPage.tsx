@@ -17,7 +17,8 @@ export function LoginPage() {
     signUpWithEmail,
     verifySignupOtp,
     resendSignupOtp,
-    resetPasswordForEmail,
+    requestPasswordResetOtp,
+    verifyPasswordResetOtp,
   } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -34,11 +35,13 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [otpCode, setOtpCode] = useState('');
+  const [otpPurpose, setOtpPurpose] = useState<'signup' | 'reset'>('signup');
   const [pendingEmail, setPendingEmail] = useState('');
   const [pendingName, setPendingName] = useState('');
   const [resending, setResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [needVerifyPassword, setNeedVerifyPassword] = useState(false);
+  const [accountExistsEmail, setAccountExistsEmail] = useState('');
   const [anonKeyInput, setAnonKeyInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -62,6 +65,7 @@ export function LoginPage() {
     e.preventDefault();
     setErrorMsg('');
     setInfoMsg('');
+    setAccountExistsEmail('');
     setSubmitting(true);
     try {
       if (tab === 'login') {
@@ -80,6 +84,7 @@ export function LoginPage() {
           setPendingEmail(cleanEmail);
           setPendingName(fullName.trim());
           setOtpCode('');
+          setOtpPurpose('signup');
           setNeedVerifyPassword(false);
           setResendCooldown(result.cooldownSeconds ?? 45);
           setTab('verify');
@@ -92,27 +97,45 @@ export function LoginPage() {
           navigate(safeRedirect, { replace: true });
         }
       } else if (tab === 'verify') {
-        await verifySignupOtp(pendingEmail || email, otpCode, pendingName || fullName, password);
-        showToast('Email verified! Welcome to Panchi Beauty Studio.', 'success');
+        if (otpPurpose === 'reset') {
+          await verifyPasswordResetOtp(pendingEmail || email, otpCode, password);
+          showToast('Email verified & password updated! Welcome back.', 'success');
+        } else {
+          await verifySignupOtp(pendingEmail || email, otpCode, pendingName || fullName, password);
+          showToast('Email verified! Welcome to Panchi Beauty Studio.', 'success');
+        }
         navigate(safeRedirect, { replace: true });
       } else {
-        await resetPasswordForEmail(email);
+        const cleanEmail = email.trim();
+        const res = await requestPasswordResetOtp(cleanEmail);
+        setPendingEmail(cleanEmail);
+        setOtpCode('');
+        setPassword('');
+        setOtpPurpose('reset');
+        setNeedVerifyPassword(true);
+        setResendCooldown(res.cooldownSeconds ?? 45);
+        setTab('verify');
         setInfoMsg(
-          `Password reset link sent to ${email.trim()}. Check your inbox (and spam folder) and open the link to set a new password.`
+          `A 6-digit password reset code has been sent to ${cleanEmail}. Enter the code and choose a new password below.`
         );
-        showToast('Password reset email sent!', 'success');
+        showToast('Password reset code sent to your email!', 'success');
       }
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Authentication failed. Please try again.';
+      const errCode = (error as { code?: string })?.code;
       const lower = msg.toLowerCase();
       if (lower.includes('failed to fetch') || lower.includes('fetch')) {
         setErrorMsg(
           `Unable to reach the server (${DEFAULT_SUPABASE_URL}). Please check your internet connection and try again.`
         );
+      } else if (errCode === 'ACCOUNT_EXISTS' || lower.includes('already exists')) {
+        setAccountExistsEmail(email.trim());
+        setErrorMsg(msg);
       } else if (tab === 'login' && lower.includes('email not confirmed')) {
         const cleanEmail = email.trim();
         setPendingEmail(cleanEmail);
         setOtpCode('');
+        setOtpPurpose('signup');
         setNeedVerifyPassword(password.length < 6);
         setTab('verify');
         setInfoMsg(
@@ -126,13 +149,43 @@ export function LoginPage() {
     }
   };
 
+  const handleStartResetFromExisting = async () => {
+    const targetEmail = (accountExistsEmail || email).trim();
+    if (!targetEmail || submitting) return;
+    setErrorMsg('');
+    setInfoMsg('');
+    setAccountExistsEmail('');
+    setSubmitting(true);
+    try {
+      const res = await requestPasswordResetOtp(targetEmail);
+      setPendingEmail(targetEmail);
+      setOtpCode('');
+      setPassword('');
+      setOtpPurpose('reset');
+      setNeedVerifyPassword(true);
+      setResendCooldown(res.cooldownSeconds ?? 45);
+      setTab('verify');
+      setInfoMsg(
+        `We sent a 6-digit verification code to ${targetEmail}. Enter it below and set your new password to log in.`
+      );
+      showToast('Verification code sent to your email!', 'success');
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'Unable to send reset code.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleResendOtp = async () => {
     const targetEmail = (pendingEmail || email).trim();
     if (!targetEmail || resendCooldown > 0 || resending) return;
     setErrorMsg('');
     setResending(true);
     try {
-      const res = await resendSignupOtp(targetEmail, pendingName || fullName, password);
+      const res =
+        otpPurpose === 'reset'
+          ? await requestPasswordResetOtp(targetEmail)
+          : await resendSignupOtp(targetEmail, pendingName || fullName, password);
       setResendCooldown(res.cooldownSeconds ?? 45);
       setInfoMsg(`A new 6-digit verification code has been sent to ${targetEmail}. Please check your inbox and spam folder.`);
       showToast('New verification code sent!', 'success');
@@ -186,14 +239,18 @@ export function LoginPage() {
                 : tab === 'signup'
                 ? 'Create Account'
                 : tab === 'verify'
-                ? 'Verify Email'
+                ? otpPurpose === 'reset'
+                  ? 'Reset Password'
+                  : 'Verify Email'
                 : 'Reset Password'}
             </h1>
             <p className="text-xs text-[#5F4F4D] leading-relaxed">
               {tab === 'forgot'
-                ? 'Enter your registered email address to receive a password reset link.'
+                ? 'Enter your registered email address to receive a 6-digit verification code.'
                 : tab === 'verify'
-                ? `Enter the verification code sent to ${pendingEmail || email || 'your email'}.`
+                ? otpPurpose === 'reset'
+                  ? `Enter the 6-digit code sent to ${pendingEmail || email || 'your email'} and set a new password.`
+                  : `Enter the verification code sent to ${pendingEmail || email || 'your email'}.`
                 : 'Sign in with your email and password to book appointments and check your bookings.'}
             </p>
           </div>
@@ -251,6 +308,7 @@ export function LoginPage() {
                   setTab('login');
                   setErrorMsg('');
                   setInfoMsg('');
+                  setAccountExistsEmail('');
                 }}
                 className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   tab === 'login'
@@ -268,6 +326,7 @@ export function LoginPage() {
                   setTab('signup');
                   setErrorMsg('');
                   setInfoMsg('');
+                  setAccountExistsEmail('');
                 }}
                 className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
                   tab === 'signup'
@@ -283,14 +342,19 @@ export function LoginPage() {
               <button
                 type="button"
                 onClick={() => {
-                  setTab(tab === 'verify' ? 'signup' : 'login');
+                  setTab(tab === 'verify' && otpPurpose === 'signup' ? 'signup' : 'login');
                   setErrorMsg('');
                   setInfoMsg('');
+                  setAccountExistsEmail('');
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>{tab === 'verify' ? 'Change Email / Back to Sign Up' : 'Back to Sign In'}</span>
+                <span>
+                  {tab === 'verify' && otpPurpose === 'signup'
+                    ? 'Change Email / Back to Sign Up'
+                    : 'Back to Sign In'}
+                </span>
               </button>
             </div>
           )}
@@ -307,9 +371,19 @@ export function LoginPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937] leading-relaxed"
+              className="rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937] leading-relaxed space-y-2.5"
             >
-              {errorMsg}
+              <p>{errorMsg}</p>
+              {accountExistsEmail && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleStartResetFromExisting}
+                  className="w-full py-2 px-3 rounded-md bg-[#8C3949] text-white text-xs font-medium hover:bg-[#6E2937] transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  {submitting ? 'Sending code...' : 'Reset Password via Code'}
+                </button>
+              )}
             </div>
           )}
 
@@ -347,7 +421,7 @@ export function LoginPage() {
                       htmlFor="auth-verify-password"
                       className="block text-xs font-medium text-[#241C1B] mb-1.5"
                     >
-                      Password (to activate &amp; sign in)
+                      {otpPurpose === 'reset' ? 'New Password' : 'Password (to activate & sign in)'}
                     </label>
                     <input
                       id="auth-verify-password"
@@ -368,7 +442,11 @@ export function LoginPage() {
                   disabled={submitting || otpCode.length !== 6 || password.length < 6}
                   className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
                 >
-                  {submitting ? 'Verifying...' : 'Verify & Activate Account'}
+                  {submitting
+                    ? 'Verifying...'
+                    : otpPurpose === 'reset'
+                    ? 'Verify Code & Set New Password'
+                    : 'Verify & Activate Account'}
                 </button>
 
                 <div className="text-center pt-1">
@@ -475,7 +553,7 @@ export function LoginPage() {
                     ? 'Sign In'
                     : tab === 'signup'
                     ? 'Create Account'
-                    : 'Send Password Reset Link'}
+                    : 'Send 6-Digit Reset Code'}
                 </button>
               </>
             )}

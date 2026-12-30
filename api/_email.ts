@@ -535,3 +535,73 @@ export async function sendSignupOtpEmail(params: {
     html,
   });
 }
+
+export async function sendPasswordResetOtpEmail(params: {
+  targetEmail: string;
+  fullName: string;
+  code: string;
+}): Promise<EmailSendResult> {
+  const { targetEmail, fullName, code } = params;
+  const safeName = escapeHtml(fullName.trim() || 'Guest');
+  const safeCode = escapeHtml(code.trim());
+  const subject = `Reset Your ${STUDIO_NAME} Password`;
+  const text = [
+    `Hello ${fullName.trim() || 'Guest'},`,
+    ``,
+    `We received a request to reset your ${STUDIO_NAME} account password.`,
+    `Your 6-digit password reset code is: ${code.trim()}`,
+    ``,
+    `This code expires in 10 minutes. For your security, please do not share this code with anyone.`,
+    `If you did not request this, you can safely ignore this email — your password will remain unchanged.`,
+    ``,
+    `${STUDIO_NAME}`,
+    `Shala Pol, Kachhiyawad, Godhra - 389001, Gujarat`,
+    `Call: 8511284869`,
+  ].join('\n');
+
+  const contentHtml = `
+    <div style="text-align:center;">
+      <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#8C3949;">
+        Password Reset
+      </p>
+      <h2 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#241C1B;">
+        Verify Your Email &amp; Reset Password
+      </h2>
+      <p style="margin:0 0 24px;font-size:14px;line-height:1.65;color:#5F4F4D;">
+        Hello <strong style="color:#241C1B;">${safeName}</strong>, enter the 6-digit code below on the login screen to verify your email and set a new password for your <strong style="color:#241C1B;">${escapeHtml(STUDIO_NAME)}</strong> account.
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px;">
+        <tr>
+          <td align="center" style="background-color:#F9F1F2;border:1.5px dashed #C7A76C;border-radius:10px;padding:22px 16px;">
+            <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8C3949;">
+              Your Reset Code
+            </p>
+            <p style="margin:0;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#6E2937;line-height:1.2;">
+              ${safeCode}
+            </p>
+            <p style="margin:10px 0 0;font-size:11px;color:#7A6A67;">
+              Valid for 10 minutes
+            </p>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0 0 18px;font-size:12px;line-height:1.6;color:#7A6A67;">
+        For your security, never share this code with anyone.
+        If you did not request a password reset, you can safely ignore this email.
+      </p>
+    </div>
+  `;
+
+  const html = wrapStudioEmailLayout({
+    title: `Reset Password - ${STUDIO_NAME}`,
+    preheader: `Your password reset code is ${code.trim()}`,
+    contentHtml,
+  });
+
+  return sendEmailMessage({
+    to: targetEmail,
+    subject,
+    text,
+    html,
+  });
+}
