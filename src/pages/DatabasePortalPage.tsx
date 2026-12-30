@@ -1609,16 +1609,16 @@ export function DatabasePortalPage() {
           <div className="bg-white border border-[#E7DCD6] rounded-xl overflow-hidden shadow-2xs">
             {filteredProfiles.length === 0 ? (
               <div className="py-16 px-6 text-center text-sm text-[#5F4F4D]">
-                No registered profiles found (run the profiles RLS policy in Supabase SQL Editor if
-                only your owner profile appears).
+                No registered users found yet. Click Refresh after a user signs up or verifies their email.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[720px]">
+                <table className="w-full text-left border-collapse min-w-[780px]">
                   <thead>
                     <tr className="bg-[#F9F1F2] border-b border-[#E7DCD6] text-[11px] font-medium text-[#5F4F4D] uppercase tracking-wider">
                       <th className="py-3.5 px-4">Full Name</th>
                       <th className="py-3.5 px-4">Email</th>
+                      <th className="py-3.5 px-4">Status</th>
                       <th className="py-3.5 px-4">Role</th>
                       <th className="py-3.5 px-4">Total Bookings</th>
                       <th className="py-3.5 px-4">Completed Spend</th>
@@ -1627,7 +1627,12 @@ export function DatabasePortalPage() {
                   </thead>
                   <tbody className="divide-y divide-[#F2E9E6] text-xs text-[#241C1B]">
                     {filteredProfiles.map((p) => {
-                      const userBookings = bookings.filter((b) => b.userId === p.id);
+                      const lowerEmail = p.email.trim().toLowerCase();
+                      const userBookings = bookings.filter(
+                        (b) =>
+                          b.userId === p.id ||
+                          (lowerEmail && (b.customerEmail || '').trim().toLowerCase() === lowerEmail)
+                      );
                       const spend = userBookings
                         .filter((b) => b.status === 'completed' && !extractOutstationDetails(b).isOutstation)
                         .reduce((s, b) => s + b.servicePrice, 0);
@@ -1637,6 +1642,20 @@ export function DatabasePortalPage() {
                             {p.fullName || p.email.split('@')[0] || 'Guest'}
                           </td>
                           <td className="py-3.5 px-4">{p.email}</td>
+                          <td className="py-3.5 px-4 whitespace-nowrap">
+                            {p.emailVerified === true ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF5EE] text-[#245E39] border border-[#B7DEC4] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Verified
+                              </span>
+                            ) : p.emailVerified === false ? (
+                              <span className="inline-flex items-center rounded-full bg-[#FEF8EC] text-[#8E6116] border border-[#EBD49E] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+                                Unverified
+                              </span>
+                            ) : (
+                              <span className="text-[#8C7A77]">Active</span>
+                            )}
+                          </td>
                           <td className="py-3.5 px-4 uppercase tracking-wider text-[11px] font-semibold text-[#A68246]">
                             {p.role}
                           </td>

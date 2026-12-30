@@ -329,6 +329,8 @@ export interface ProfileRecord {
   fullName: string;
   role: string;
   createdAt: string;
+  emailVerified?: boolean;
+  lastSignInAt?: string | null;
 }
 
 export async function fetchAllProfiles(): Promise<ProfileRecord[]> {

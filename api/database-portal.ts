@@ -362,13 +362,8 @@ function mapOutstationPgRow(row: Record<string, unknown>) {
 }
 
 async function fetchAllViaPg(client: PgClient) {
-  const [studioRes, profilesRes, servicesRes, reviewsRes] = await Promise.all([
+  const [studioRes, servicesRes, reviewsRes] = await Promise.all([
     client.query('SELECT * FROM public.bookings ORDER BY created_at DESC LIMIT 500'),
-    client
-      .query(
-        'SELECT id, email, full_name, role, created_at FROM public.profiles ORDER BY created_at DESC LIMIT 1000'
-      )
-      .catch(() => ({ rows: [] })),
     client
       .query(
         'SELECT id, sort_order, category, name, price, description FROM public.services ORDER BY sort_order ASC LIMIT 200'
@@ -391,18 +386,107 @@ async function fetchAllViaPg(client: PgClient) {
     outstationRows = [];
   }
 
+  // Merge public.profiles + auth.users so newly verified/registered users ALWAYS show up even if profiles trigger/row is missing
+  const profileMap = new Map<
+    string,
+    {
+      id: string;
+      email: string;
+      fullName: string;
+      role: string;
+      createdAt: string;
+      emailVerified?: boolean;
+      lastSignInAt?: string | null;
+    }
+  >();
+
+  try {
+    const profilesRes = await client.query(
+      'SELECT * FROM public.profiles ORDER BY created_at DESC LIMIT 1000'
+    );
+    for (const row of profilesRes.rows as Array<Record<string, unknown>>) {
+      const id = String(row.id ?? '');
+      if (!id) continue;
+      profileMap.set(id, {
+        id,
+        email: String(row.email ?? ''),
+        fullName: String(row.full_name ?? ''),
+        role: String(row.role ?? 'customer'),
+        createdAt: normalizeIsoStr(row.created_at) ?? '',
+      });
+    }
+  } catch {
+    // profiles table may be missing or have different columns — auth.users below still populates Users tab
+  }
+
+  try {
+    const delCheck = await client.query<{ column_name: string }>(`
+      SELECT column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'auth' AND table_name = 'users' AND column_name = 'deleted_at';
+    `);
+    const deletedClause = delCheck.rows.length > 0 ? 'WHERE deleted_at IS NULL' : '';
+    const authUsersRes = await client.query(
+      `
+        SELECT
+          id,
+          email,
+          raw_user_meta_data->>'full_name' AS meta_name,
+          email_confirmed_at,
+          last_sign_in_at,
+          created_at
+        FROM auth.users
+        ${deletedClause}
+        ORDER BY created_at DESC
+        LIMIT 1000;
+      `
+    );
+    for (const row of authUsersRes.rows as Array<Record<string, unknown>>) {
+      const id = String(row.id ?? '');
+      if (!id) continue;
+      const existing = profileMap.get(id);
+      const authEmail = String(row.email ?? '');
+      const authName = String(row.meta_name ?? '').trim();
+      const authCreated = normalizeIsoStr(row.created_at) ?? '';
+      const confirmed = Boolean(row.email_confirmed_at);
+      const lastSignIn = normalizeIsoStr(row.last_sign_in_at);
+
+      if (existing) {
+        profileMap.set(id, {
+          ...existing,
+          email: existing.email || authEmail,
+          fullName: existing.fullName || authName,
+          createdAt: existing.createdAt || authCreated,
+          emailVerified: confirmed,
+          lastSignInAt: lastSignIn,
+        });
+      } else {
+        const isOwnerEmail =
+          authEmail.toLowerCase() === STUDIO_EMAIL.toLowerCase();
+        profileMap.set(id, {
+          id,
+          email: authEmail,
+          fullName: authName,
+          role: isOwnerEmail ? 'admin' : 'customer',
+          createdAt: authCreated,
+          emailVerified: confirmed,
+          lastSignInAt: lastSignIn,
+        });
+      }
+    }
+  } catch {
+    // if auth schema access is restricted, keep public.profiles rows
+  }
+
+  const profiles = Array.from(profileMap.values()).sort(
+    (a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
+
   const studioRows = studioRes.rows.map((r) => mapStudioPgRow(r));
   const bookings = [...studioRows, ...outstationRows].sort(
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
-
-  const profiles = profilesRes.rows.map((row: Record<string, unknown>) => ({
-    id: String(row.id),
-    email: String(row.email ?? ''),
-    fullName: String(row.full_name ?? ''),
-    role: String(row.role ?? 'customer'),
-    createdAt: normalizeIsoStr(row.created_at) ?? '',
-  }));
 
   const services = servicesRes.rows.map((row: Record<string, unknown>) => ({
     id: String(row.id),
@@ -430,29 +514,31 @@ async function fetchAllViaServiceRole(supabaseUrl: string, serviceRoleKey: strin
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const [studioRes, outRes, profilesRes, servicesRes, reviewsRes] = await Promise.all([
-    admin.from('bookings').select('*').order('created_at', { ascending: false }).limit(500),
-    admin
-      .from('outstation_bookings')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(500),
-    admin
-      .from('profiles')
-      .select('id, email, full_name, role, created_at')
-      .order('created_at', { ascending: false })
-      .limit(1000),
-    admin
-      .from('services')
-      .select('id, sort_order, category, name, price, description')
-      .order('sort_order', { ascending: true })
-      .limit(200),
-    admin
-      .from('reviews')
-      .select('id, reviewer_name, rating, service_name, comment, created_at')
-      .order('created_at', { ascending: false })
-      .limit(300),
-  ]);
+  const [studioRes, outRes, profilesRes, servicesRes, reviewsRes, authListRes] =
+    await Promise.all([
+      admin.from('bookings').select('*').order('created_at', { ascending: false }).limit(500),
+      admin
+        .from('outstation_bookings')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(500),
+      admin
+        .from('profiles')
+        .select('id, email, full_name, role, created_at')
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      admin
+        .from('services')
+        .select('id, sort_order, category, name, price, description')
+        .order('sort_order', { ascending: true })
+        .limit(200),
+      admin
+        .from('reviews')
+        .select('id, reviewer_name, rating, service_name, comment, created_at')
+        .order('created_at', { ascending: false })
+        .limit(300),
+      admin.auth.admin.listUsers({ perPage: 1000 }).catch(() => ({ data: { users: [] }, error: null })),
+    ]);
 
   if (studioRes.error) {
     throw new Error(studioRes.error.message || 'Unable to query bookings');
@@ -470,13 +556,71 @@ async function fetchAllViaServiceRole(supabaseUrl: string, serviceRoleKey: strin
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
   );
 
-  const profiles = (profilesRes.data ?? []).map((row) => ({
-    id: String(row.id),
-    email: String(row.email ?? ''),
-    fullName: String(row.full_name ?? ''),
-    role: String(row.role ?? 'customer'),
-    createdAt: String(row.created_at ?? ''),
-  }));
+  const profileMap = new Map<
+    string,
+    {
+      id: string;
+      email: string;
+      fullName: string;
+      role: string;
+      createdAt: string;
+      emailVerified?: boolean;
+      lastSignInAt?: string | null;
+    }
+  >();
+
+  for (const row of profilesRes.data ?? []) {
+    const id = String(row.id);
+    profileMap.set(id, {
+      id,
+      email: String(row.email ?? ''),
+      fullName: String(row.full_name ?? ''),
+      role: String(row.role ?? 'customer'),
+      createdAt: String(row.created_at ?? ''),
+    });
+  }
+
+  const authUsers =
+    authListRes && authListRes.data && Array.isArray(authListRes.data.users)
+      ? authListRes.data.users
+      : [];
+  for (const u of authUsers) {
+    const id = String(u.id ?? '');
+    if (!id) continue;
+    const existing = profileMap.get(id);
+    const metaName =
+      u.user_metadata && typeof u.user_metadata.full_name === 'string'
+        ? u.user_metadata.full_name.trim()
+        : '';
+    const email = String(u.email ?? '');
+    const confirmed = Boolean(u.email_confirmed_at);
+    const lastSignIn = u.last_sign_in_at ? String(u.last_sign_in_at) : null;
+    if (existing) {
+      profileMap.set(id, {
+        ...existing,
+        email: existing.email || email,
+        fullName: existing.fullName || metaName,
+        createdAt: existing.createdAt || String(u.created_at ?? ''),
+        emailVerified: confirmed,
+        lastSignInAt: lastSignIn,
+      });
+    } else {
+      profileMap.set(id, {
+        id,
+        email,
+        fullName: metaName,
+        role: email.toLowerCase() === STUDIO_EMAIL.toLowerCase() ? 'admin' : 'customer',
+        createdAt: String(u.created_at ?? ''),
+        emailVerified: confirmed,
+        lastSignInAt: lastSignIn,
+      });
+    }
+  }
+
+  const profiles = Array.from(profileMap.values()).sort(
+    (a, b) =>
+      new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+  );
 
   const services = (servicesRes.data ?? []).map((row) => ({
     id: String(row.id),
