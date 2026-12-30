@@ -15,9 +15,17 @@ interface AuthContextValue {
   signUpWithEmail: (name: string, email: string, password: string) => Promise<{
     user: User | null;
     needsEmailVerification: boolean;
+    cooldownSeconds?: number;
   }>;
-  verifySignupOtp: (email: string, code: string, fullName?: string) => Promise<User>;
-  resendSignupOtp: (email: string) => Promise<void>;
+  verifySignupOtp: (
+    email: string,
+    code: string,
+    fullName: string,
+    password: string
+  ) => Promise<User>;
+  resendSignupOtp: (email: string, fullName?: string, password?: string) => Promise<{
+    cooldownSeconds?: number;
+  }>;
   resetPasswordForEmail: (email: string) => Promise<void>;
   updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -112,91 +120,105 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return data.user;
   };
 
-  const signUpWithEmail = async (name: string, email: string, password: string) => {
-    const client = requireSupabase();
-    const cleanEmail = email.trim();
-    const cleanName = name.trim();
-    const { data, error } = await client.auth.signUp({
-      email: cleanEmail,
-      password,
-      options: {
-        data: {
-          full_name: cleanName,
-        },
-      },
+  const callSignupOtpApi = async (payload: Record<string, unknown>) => {
+    const resp = await fetch('/api/signup-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
     });
-    if (error) {
-      throw new Error(error.message || 'Unable to create account.');
-    }
-    // Supabase returns an empty identities array when the email is already registered
-    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-      throw new Error('An account with this email already exists. Please sign in or reset your password.');
-    }
-    if (data.user && data.session) {
-      await client.from('profiles').upsert(
-        {
-          id: data.user.id,
-          email: data.user.email ?? cleanEmail,
-          full_name: cleanName,
-          role: 'customer',
-        },
-        { onConflict: 'id' }
+    const contentType = resp.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      throw new Error(
+        'Email verification service is unavailable here. Please use the deployed site (panchibeautystudio.vercel.app) where the mail server is active.'
       );
     }
+    const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!resp.ok) {
+      throw new Error(
+        typeof data.error === 'string' && data.error
+          ? data.error
+          : 'Unable to send or verify email code. Please try again.'
+      );
+    }
+    return data;
+  };
+
+  const signUpWithEmail = async (name: string, email: string, password: string) => {
+    const cleanEmail = email.trim();
+    const cleanName = name.trim();
+    if (cleanName.length < 2) {
+      throw new Error('Please enter your full name.');
+    }
+    if (password.length < 6) {
+      throw new Error('Password must be at least 6 characters.');
+    }
+    const data = await callSignupOtpApi({
+      action: 'send',
+      name: cleanName,
+      email: cleanEmail,
+      password,
+    });
     return {
-      user: data.user ?? null,
-      needsEmailVerification: Boolean(data.user && !data.session),
+      user: null,
+      needsEmailVerification: true,
+      cooldownSeconds:
+        typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 45,
     };
   };
 
-  const verifySignupOtp = async (email: string, code: string, fullName?: string) => {
+  const verifySignupOtp = async (
+    email: string,
+    code: string,
+    fullName: string,
+    password: string
+  ) => {
     const client = requireSupabase();
     const cleanEmail = email.trim();
     const cleanCode = code.replace(/\s+/g, '');
     if (!cleanEmail) {
       throw new Error('Email address is missing. Please sign up again.');
     }
-    if (!/^\d{6,8}$/.test(cleanCode)) {
-      throw new Error('Please enter the 6 or 8-digit verification code sent to your email.');
+    if (!/^\d{6}$/.test(cleanCode)) {
+      throw new Error('Please enter the 6-digit verification code sent to your email.');
     }
-    const { data, error } = await client.auth.verifyOtp({
+    if (password.length < 6) {
+      throw new Error('Please enter your password (at least 6 characters).');
+    }
+    await callSignupOtpApi({
+      action: 'verify',
       email: cleanEmail,
-      token: cleanCode,
-      type: 'signup',
+      code: cleanCode,
+      name: fullName.trim(),
+      password,
+    });
+    const { data, error } = await client.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
     });
     if (error || !data.user) {
-      throw new Error(error?.message || 'Invalid or expired verification code. Please try again.');
+      throw new Error(
+        error?.message ||
+          'Account verified! Please sign in with your email and password.'
+      );
     }
-    const resolvedName =
-      fullName?.trim() ||
-      (typeof data.user.user_metadata?.full_name === 'string'
-        ? data.user.user_metadata.full_name.trim()
-        : '');
-    await client.from('profiles').upsert(
-      {
-        id: data.user.id,
-        email: data.user.email ?? cleanEmail,
-        full_name: resolvedName,
-        role: 'customer',
-      },
-      { onConflict: 'id' }
-    );
     return data.user;
   };
 
-  const resendSignupOtp = async (email: string) => {
-    const client = requireSupabase();
+  const resendSignupOtp = async (email: string, fullName = '', password = '') => {
     const cleanEmail = email.trim();
     if (!cleanEmail) {
       throw new Error('Please enter your email address first.');
     }
-    const { error } = await client.auth.resend({
-      type: 'signup',
+    const data = await callSignupOtpApi({
+      action: 'send',
       email: cleanEmail,
+      name: fullName.trim(),
+      password,
     });
-    if (error) {
-      throw new Error(error.message || 'Unable to resend verification code. Please wait a moment and try again.');
-    }
+    return {
+      cooldownSeconds:
+        typeof data.cooldownSeconds === 'number' ? data.cooldownSeconds : 45,
+    };
   };
 
   const resetPasswordForEmail = async (email: string) => {

@@ -38,6 +38,7 @@ export function LoginPage() {
   const [pendingName, setPendingName] = useState('');
   const [resending, setResending] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [needVerifyPassword, setNeedVerifyPassword] = useState(false);
   const [anonKeyInput, setAnonKeyInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -79,10 +80,11 @@ export function LoginPage() {
           setPendingEmail(cleanEmail);
           setPendingName(fullName.trim());
           setOtpCode('');
-          setResendCooldown(60);
+          setNeedVerifyPassword(false);
+          setResendCooldown(result.cooldownSeconds ?? 45);
           setTab('verify');
           setInfoMsg(
-            `We sent a verification code to ${cleanEmail}. Enter the code below (check spam folder too) to activate your account.`
+            `We sent a 6-digit verification code to ${cleanEmail}. Enter it below (check spam folder too) to activate your account.`
           );
           showToast('Verification code sent to your email!', 'info');
         } else {
@@ -90,7 +92,7 @@ export function LoginPage() {
           navigate(safeRedirect, { replace: true });
         }
       } else if (tab === 'verify') {
-        await verifySignupOtp(pendingEmail || email, otpCode, pendingName || fullName);
+        await verifySignupOtp(pendingEmail || email, otpCode, pendingName || fullName, password);
         showToast('Email verified! Welcome to Panchi Beauty Studio.', 'success');
         navigate(safeRedirect, { replace: true });
       } else {
@@ -105,15 +107,16 @@ export function LoginPage() {
       const lower = msg.toLowerCase();
       if (lower.includes('failed to fetch') || lower.includes('fetch')) {
         setErrorMsg(
-          `Unable to reach Supabase (${DEFAULT_SUPABASE_URL}). Please verify your Supabase project is active and your VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in Vercel match Project Settings > API.`
+          `Unable to reach the server (${DEFAULT_SUPABASE_URL}). Please check your internet connection and try again.`
         );
       } else if (tab === 'login' && lower.includes('email not confirmed')) {
         const cleanEmail = email.trim();
         setPendingEmail(cleanEmail);
         setOtpCode('');
+        setNeedVerifyPassword(password.length < 6);
         setTab('verify');
         setInfoMsg(
-          `Your email (${cleanEmail}) is not verified yet. Enter your code below or tap "Resend Code" to get a new one.`
+          `Your email (${cleanEmail}) is not verified yet. Tap "Resend Verification Code" below to receive a 6-digit code in your inbox.`
         );
       } else {
         setErrorMsg(msg);
@@ -129,9 +132,9 @@ export function LoginPage() {
     setErrorMsg('');
     setResending(true);
     try {
-      await resendSignupOtp(targetEmail);
-      setResendCooldown(60);
-      setInfoMsg(`A new verification code has been sent to ${targetEmail}. Please check your inbox and spam folder.`);
+      const res = await resendSignupOtp(targetEmail, pendingName || fullName, password);
+      setResendCooldown(res.cooldownSeconds ?? 45);
+      setInfoMsg(`A new 6-digit verification code has been sent to ${targetEmail}. Please check your inbox and spam folder.`);
       showToast('New verification code sent!', 'success');
     } catch (error) {
       setErrorMsg(error instanceof Error ? error.message : 'Unable to resend verification code.');
@@ -318,7 +321,7 @@ export function LoginPage() {
                     htmlFor="auth-otp"
                     className="block text-xs font-medium text-[#241C1B] mb-1.5"
                   >
-                    Email Verification Code
+                    6-Digit Verification Code
                   </label>
                   <input
                     id="auth-otp"
@@ -327,20 +330,42 @@ export function LoginPage() {
                     autoComplete="one-time-code"
                     required
                     minLength={6}
-                    maxLength={8}
+                    maxLength={6}
                     value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                    placeholder="Enter 6–8 digit code"
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="Enter 6-digit code"
                     className="w-full px-3.5 py-3 text-center text-lg font-semibold tracking-[0.35em] rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
                   />
                   <p className="mt-1.5 text-[11px] text-[#8C7A77] text-center">
-                    Check your inbox and spam/junk folder for the code from Supabase.
+                    Check your inbox and spam/junk folder for the code from {STUDIO.name}.
                   </p>
                 </div>
 
+                {needVerifyPassword && (
+                  <div>
+                    <label
+                      htmlFor="auth-verify-password"
+                      className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                    >
+                      Password (to activate &amp; sign in)
+                    </label>
+                    <input
+                      id="auth-verify-password"
+                      type="password"
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                    />
+                  </div>
+                )}
+
                 <button
                   type="submit"
-                  disabled={submitting || otpCode.length < 6}
+                  disabled={submitting || otpCode.length !== 6 || password.length < 6}
                   className="w-full py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
                 >
                   {submitting ? 'Verifying...' : 'Verify & Activate Account'}
