@@ -112,64 +112,92 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
     ? 'Great news! The Studio Owner has ticked <strong>Confirm ✓</strong> on your appointment. Please keep your Booking ID handy for quick reception check-in at our studio.'
     : 'Your appointment request has been saved in our system. Once the Studio Owner ticks <strong>Confirm</strong>, your booking status will switch to <strong>Confirmed ✓</strong>.';
 
-  const htmlBody = `
-  <div style="background-color:#FAF7F2;padding:32px 16px;font-family:Georgia,serif;color:#241C1B;">
-    <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E5D5C5;border-radius:12px;overflow:hidden;">
-      <div style="background:#181312;padding:24px 28px;border-bottom:2px solid #C7A76C;">
-        <p style="margin:0 0 4px 0;font-family:Arial,sans-serif;font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#D9B97D;">${escapeHtml(emailHeaderTag)}</p>
-        <h1 style="margin:0;font-size:24px;color:#FFFFFF;font-weight:600;">${escapeHtml(STUDIO_NAME)}</h1>
-      </div>
-      <div style="padding:28px;font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#241C1B;">
-        <p style="margin-top:0;">Hello <strong>${escapeHtml(customerName)}</strong>,</p>
-        <p>${introHtml}</p>
-        <div style="background:#F9F1F2;border:1px solid #E5D5C5;border-radius:8px;padding:18px;margin:20px 0;">
-          <p style="margin:0 0 10px 0;font-size:12px;text-transform:uppercase;letter-spacing:1.2px;color:#A68246;font-weight:700;">Appointment Details</p>
-          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+  const statusBadgeBg = isOwnerConfirmedEmail ? '#EBF5EE' : '#F9F1F2';
+  const statusBadgeColor = isOwnerConfirmedEmail ? '#2F6843' : '#8C3949';
+  const statusBadgeBorder = isOwnerConfirmedEmail ? '#C2E0CC' : '#E5C5CC';
+
+  const bookingBodyHtml = `
+    <div style="text-align:center;margin-bottom:20px;">
+      <span style="display:inline-block;padding:5px 14px;border-radius:999px;background-color:${statusBadgeBg};color:${statusBadgeColor};border:1px solid ${statusBadgeBorder};font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">
+        ${escapeHtml(emailHeaderTag)}
+      </span>
+      <h2 style="margin:14px 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#241C1B;">
+        ${isOwnerConfirmedEmail ? 'Your Appointment Is Confirmed' : 'Appointment Request Received'}
+      </h2>
+      <p style="margin:0;font-size:14px;line-height:1.65;color:#5F4F4D;">
+        Hello <strong style="color:#241C1B;">${escapeHtml(customerName)}</strong> — ${introHtml}
+      </p>
+    </div>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F9F1F2;border:1.5px dashed #C7A76C;border-radius:10px;margin:0 0 22px;">
+      <tr>
+        <td style="padding:18px 20px;">
+          <p style="margin:0 0 12px;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8C3949;font-weight:700;text-align:center;">
+            Appointment Details
+          </p>
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:13px;">
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Invoice No.</td>
-              <td style="padding:5px 0;text-align:right;font-weight:700;color:#241C1B;font-family:monospace;font-size:13px;">${escapeHtml(invoiceNumber)}</td>
+              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Invoice No.</td>
+              <td style="padding:6px 0;text-align:right;font-weight:700;color:#241C1B;font-family:'Courier New',Courier,monospace;font-size:13px;border-bottom:1px solid #EFE3E5;">${escapeHtml(invoiceNumber)}</td>
             </tr>
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Booking ID</td>
-              <td style="padding:5px 0;text-align:right;font-weight:700;color:#8C3949;font-family:monospace;font-size:15px;">${escapeHtml(bookingCode)}</td>
+              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Booking ID</td>
+              <td style="padding:6px 0;text-align:right;font-weight:700;color:#6E2937;font-family:'Courier New',Courier,monospace;font-size:15px;letter-spacing:1px;border-bottom:1px solid #EFE3E5;">${escapeHtml(bookingCode)}</td>
             </tr>
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;vertical-align:top;">Service${serviceList.length > 1 ? `s (${serviceList.length})` : ''}</td>
-              <td style="padding:5px 0;text-align:right;font-weight:600;line-height:1.45;">${serviceDisplayHtml}</td>
+              <td style="padding:6px 0;color:#5F4F4D;vertical-align:top;border-bottom:1px solid #EFE3E5;">Service${serviceList.length > 1 ? `s (${serviceList.length})` : ''}</td>
+              <td style="padding:6px 0;text-align:right;font-weight:600;color:#241C1B;line-height:1.5;border-bottom:1px solid #EFE3E5;">${serviceDisplayHtml}</td>
             </tr>
             ${
               isOutstationBooking
                 ? ''
                 : `<tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Estimated Price</td>
-              <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(formattedPrice)}</td>
+              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Estimated Price</td>
+              <td style="padding:6px 0;text-align:right;font-weight:700;color:#241C1B;border-bottom:1px solid #EFE3E5;">${escapeHtml(formattedPrice)}</td>
             </tr>`
             }
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Date</td>
-              <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(bookingDate)}</td>
+              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Date</td>
+              <td style="padding:6px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #EFE3E5;">${escapeHtml(bookingDate)}</td>
             </tr>
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Time Slot</td>
-              <td style="padding:5px 0;text-align:right;font-weight:600;">${escapeHtml(timeSlot)}</td>
+              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Time Slot</td>
+              <td style="padding:6px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #EFE3E5;">${escapeHtml(timeSlot)}</td>
             </tr>
             <tr>
-              <td style="padding:5px 0;color:#5F4F4D;">Phone</td>
-              <td style="padding:5px 0;text-align:right;">${escapeHtml(phone)}</td>
+              <td style="padding:6px 0;color:#5F4F4D;">Phone</td>
+              <td style="padding:6px 0;text-align:right;color:#241C1B;">${escapeHtml(phone)}</td>
             </tr>
           </table>
           ${
             notes
-              ? `<p style="margin:12px 0 0 0;padding-top:10px;border-top:1px solid #E7DCD6;font-size:12px;color:#5F4F4D;line-height:1.55;"><strong>${isOutstationBooking ? 'Outstation Marriage & Venue Details:' : 'Notes:'}</strong><br/>${escapeHtml(notes).replace(/\r?\n/g, '<br/>')}</p>`
+              ? `<div style="margin:12px 0 0;padding-top:12px;border-top:1px solid #E5D5C5;font-size:12px;color:#5F4F4D;line-height:1.6;"><strong style="color:#241C1B;">${isOutstationBooking ? 'Outstation Marriage &amp; Venue Details:' : 'Notes:'}</strong><br/>${escapeHtml(notes).replace(/\r?\n/g, '<br/>')}</div>`
               : ''
           }
-        </div>
-        <p style="font-size:12px;color:#5F4F4D;margin-bottom:4px;"><strong>Studio Address:</strong> ${escapeHtml(STUDIO_ADDRESS)}</p>
-        <p style="font-size:12px;color:#5F4F4D;margin-top:0;"><strong>Studio Phone:</strong> ${escapeHtml(STUDIO_PHONE)}</p>
-        <p style="font-size:11px;color:#8C7A77;margin-top:20px;margin-bottom:0;">Reference ID: ${escapeHtml(bookingId)}</p>
-      </div>
-    </div>
-  </div>`;
+        </td>
+      </tr>
+    </table>
+
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 14px;">
+      <tr>
+        <td align="center" style="background-color:#8C3949;border-radius:8px;">
+          <a
+            href="https://panchibeautystudio.vercel.app/my-bookings"
+            style="display:inline-block;padding:12px 26px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.3px;"
+          >
+            View My Bookings &amp; Invoice
+          </a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;text-align:center;font-size:11px;color:#8C7A77;">Reference ID: ${escapeHtml(bookingId)}</p>
+  `;
+
+  const htmlBody = wrapStudioEmailLayout({
+    title: `${subject}`,
+    preheader: `${emailHeaderTag} · Booking ID ${bookingCode}`,
+    contentHtml: bookingBodyHtml,
+  });
 
   return sendEmailMessage({
     to: targetEmail,
@@ -234,11 +262,11 @@ export async function sendEmailMessage(params: {
       ? Array.from(new Set([primaryPort, primaryPort === 465 ? 587 : 465]))
       : [primaryPort];
 
-    const rawEmailFrom = stripEnvQuotes(process.env.EMAIL_FROM);
-    const fromHeader =
-      rawEmailFrom && (!isGmail || rawEmailFrom.toLowerCase().includes(gmailUser.toLowerCase()))
-        ? rawEmailFrom
-        : `${STUDIO_NAME} <${gmailUser}>`;
+    // Always send with the salon's official display name ("Panchi Beauty Studio")
+    const fromHeader = {
+      name: STUDIO_NAME,
+      address: gmailUser,
+    };
 
     for (const port of portsToTry) {
       try {
@@ -349,37 +377,25 @@ export async function sendEmailMessage(params: {
   };
 }
 
-export async function sendSignupOtpEmail(params: {
-  targetEmail: string;
-  fullName: string;
-  code: string;
-}): Promise<EmailSendResult> {
-  const { targetEmail, fullName, code } = params;
-  const safeName = escapeHtml(fullName.trim() || 'Guest');
-  const safeCode = escapeHtml(code.trim());
-  const subject = `Your ${STUDIO_NAME} Verification Code`;
-  const text = [
-    `Hello ${fullName.trim() || 'Guest'},`,
-    ``,
-    `Welcome to ${STUDIO_NAME}!`,
-    `Your 6-digit email verification code is: ${code.trim()}`,
-    ``,
-    `This code expires in 10 minutes. For your security, please do not share this code with anyone.`,
-    `If you did not request this account, you can safely ignore this email.`,
-    ``,
-    `${STUDIO_NAME}`,
-    `Shala Pol, Kachhiyawad, Godhra - 389001, Gujarat`,
-    `Call: 8511284869`,
-  ].join('\n');
-
-  const html = `<!DOCTYPE html>
+function wrapStudioEmailLayout(params: {
+  title: string;
+  preheader?: string;
+  contentHtml: string;
+}): string {
+  const { title, preheader = '', contentHtml } = params;
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Verify Your Email - ${escapeHtml(STUDIO_NAME)}</title>
+  <title>${escapeHtml(title)}</title>
 </head>
 <body style="margin:0;padding:0;background-color:#FAF7F2;font-family:Arial,'Helvetica Neue',Helvetica,sans-serif;color:#241C1B;">
+  ${
+    preheader
+      ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${escapeHtml(preheader)}</div>`
+      : ''
+  }
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FAF7F2;padding:32px 12px;">
     <tr>
       <td align="center">
@@ -402,47 +418,8 @@ export async function sendSignupOtpEmail(params: {
             </td>
           </tr>
           <tr>
-            <td style="padding:32px 28px 26px;text-align:center;">
-              <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#8C3949;">
-                Email Verification
-              </p>
-              <h2 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#241C1B;">
-                Confirm Your Account
-              </h2>
-              <p style="margin:0 0 24px;font-size:14px;line-height:1.65;color:#5F4F4D;">
-                Hello <strong style="color:#241C1B;">${safeName}</strong>, welcome to <strong style="color:#241C1B;">${escapeHtml(STUDIO_NAME)}</strong>! Enter the 6-digit verification code below to verify your email address and activate your account.
-              </p>
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px;">
-                <tr>
-                  <td align="center" style="background-color:#F9F1F2;border:1.5px dashed #C7A76C;border-radius:10px;padding:22px 16px;">
-                    <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8C3949;">
-                      Your Verification Code
-                    </p>
-                    <p style="margin:0;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#6E2937;line-height:1.2;">
-                      ${safeCode}
-                    </p>
-                    <p style="margin:10px 0 0;font-size:11px;color:#7A6A67;">
-                      Valid for 10 minutes
-                    </p>
-                  </td>
-                </tr>
-              </table>
-              <p style="margin:0 0 18px;font-size:12px;line-height:1.6;color:#7A6A67;">
-                For your security, please do not share this code with anyone.
-                If you did not request this account, you can safely ignore this email.
-              </p>
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px auto 0;">
-                <tr>
-                  <td align="center" style="background-color:#8C3949;border-radius:8px;">
-                    <a
-                      href="https://panchibeautystudio.vercel.app/login"
-                      style="display:inline-block;padding:12px 26px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.3px;"
-                    >
-                      Visit ${escapeHtml(STUDIO_NAME)}
-                    </a>
-                  </td>
-                </tr>
-              </table>
+            <td style="padding:32px 28px 26px;">
+              ${contentHtml}
             </td>
           </tr>
           <tr>
@@ -475,6 +452,81 @@ export async function sendSignupOtpEmail(params: {
   </table>
 </body>
 </html>`;
+}
+
+export async function sendSignupOtpEmail(params: {
+  targetEmail: string;
+  fullName: string;
+  code: string;
+}): Promise<EmailSendResult> {
+  const { targetEmail, fullName, code } = params;
+  const safeName = escapeHtml(fullName.trim() || 'Guest');
+  const safeCode = escapeHtml(code.trim());
+  const subject = `Your ${STUDIO_NAME} Verification Code`;
+  const text = [
+    `Hello ${fullName.trim() || 'Guest'},`,
+    ``,
+    `Welcome to ${STUDIO_NAME}!`,
+    `Your 6-digit email verification code is: ${code.trim()}`,
+    ``,
+    `This code expires in 10 minutes. For your security, please do not share this code with anyone.`,
+    `If you did not request this account, you can safely ignore this email.`,
+    ``,
+    `${STUDIO_NAME}`,
+    `Shala Pol, Kachhiyawad, Godhra - 389001, Gujarat`,
+    `Call: 8511284869`,
+  ].join('\n');
+
+  const contentHtml = `
+    <div style="text-align:center;">
+      <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:#8C3949;">
+        Email Verification
+      </p>
+      <h2 style="margin:0 0 14px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#241C1B;">
+        Confirm Your Account
+      </h2>
+      <p style="margin:0 0 24px;font-size:14px;line-height:1.65;color:#5F4F4D;">
+        Hello <strong style="color:#241C1B;">${safeName}</strong>, welcome to <strong style="color:#241C1B;">${escapeHtml(STUDIO_NAME)}</strong>! Enter the 6-digit verification code below to verify your email address and activate your account.
+      </p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 24px;">
+        <tr>
+          <td align="center" style="background-color:#F9F1F2;border:1.5px dashed #C7A76C;border-radius:10px;padding:22px 16px;">
+            <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8C3949;">
+              Your Verification Code
+            </p>
+            <p style="margin:0;font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:700;letter-spacing:8px;color:#6E2937;line-height:1.2;">
+              ${safeCode}
+            </p>
+            <p style="margin:10px 0 0;font-size:11px;color:#7A6A67;">
+              Valid for 10 minutes
+            </p>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0 0 18px;font-size:12px;line-height:1.6;color:#7A6A67;">
+        For your security, please do not share this code with anyone.
+        If you did not request this account, you can safely ignore this email.
+      </p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px auto 0;">
+        <tr>
+          <td align="center" style="background-color:#8C3949;border-radius:8px;">
+            <a
+              href="https://panchibeautystudio.vercel.app/login"
+              style="display:inline-block;padding:12px 26px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.3px;"
+            >
+              Visit ${escapeHtml(STUDIO_NAME)}
+            </a>
+          </td>
+        </tr>
+      </table>
+    </div>
+  `;
+
+  const html = wrapStudioEmailLayout({
+    title: `Verify Your Email - ${STUDIO_NAME}`,
+    preheader: `Your verification code is ${code.trim()}`,
+    contentHtml,
+  });
 
   return sendEmailMessage({
     to: targetEmail,
