@@ -243,36 +243,49 @@ async function activateSupabaseUserViaAdminApi(
   existingUserId: string | null
 ): Promise<boolean> {
   const serviceRoleKey = stripEnvQuotes(process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const supabaseUrl =
+  let supabaseUrl =
     stripEnvQuotes(process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL) ||
     DEFAULT_SUPABASE_URL;
-  if (!serviceRoleKey) return false;
+  supabaseUrl = supabaseUrl
+    .replace(/\/+$/, '')
+    .replace('bxqfftpjnbbqghvkku.supabase.co', 'bxqfftpjnbbqggqhvkku.supabase.co');
+  if (!serviceRoleKey || !/^https?:\/\//i.test(supabaseUrl)) return false;
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  try {
+    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
 
-  if (existingUserId) {
-    const { error } = await adminClient.auth.admin.updateUserById(existingUserId, {
-      password,
-      email_confirm: true,
-      user_metadata: { full_name: fullName },
-    });
-    if (error) {
-      throw new Error(error.message || 'Unable to activate existing unverified account.');
+    if (existingUserId) {
+      const { error } = await adminClient.auth.admin.updateUserById(existingUserId, {
+        password,
+        email_confirm: true,
+        user_metadata: fullName ? { full_name: fullName } : undefined,
+      });
+      if (error) {
+        console.warn('[signup-otp] Admin API updateUserById failed, falling back to PG:', error.message);
+        return false;
+      }
+    } else {
+      const { error } = await adminClient.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName },
+      });
+      if (error) {
+        console.warn('[signup-otp] Admin API createUser failed, falling back to PG:', error.message);
+        return false;
+      }
     }
-  } else {
-    const { error } = await adminClient.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { full_name: fullName },
-    });
-    if (error) {
-      throw new Error(error.message || 'Unable to create verified account.');
-    }
+    return true;
+  } catch (err) {
+    console.warn(
+      '[signup-otp] Admin API request failed, falling back to PG:',
+      err instanceof Error ? err.message : String(err)
+    );
+    return false;
   }
-  return true;
 }
 
 async function activateSupabaseUserViaPg(
@@ -341,6 +354,26 @@ async function activateSupabaseUserViaPg(
       `''`,
       `''`,
     ];
+    if (userCols.has('email_change_token_current')) {
+      cols.push('email_change_token_current');
+      values.push(`''`);
+    }
+    if (userCols.has('email_change_confirm_status')) {
+      cols.push('email_change_confirm_status');
+      values.push('0');
+    }
+    if (userCols.has('phone_change')) {
+      cols.push('phone_change');
+      values.push(`''`);
+    }
+    if (userCols.has('phone_change_token')) {
+      cols.push('phone_change_token');
+      values.push(`''`);
+    }
+    if (userCols.has('reauthentication_token')) {
+      cols.push('reauthentication_token');
+      values.push(`''`);
+    }
     if (userCols.has('is_sso_user')) {
       cols.push('is_sso_user');
       values.push('false');
