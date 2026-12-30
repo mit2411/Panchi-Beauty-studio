@@ -423,6 +423,30 @@ async function activateSupabaseUserViaPg(
 }
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
+  if (req.method === 'GET') {
+    const gmailUser = stripEnvQuotes(process.env.GMAIL_USER || process.env.SMTP_USER);
+    const gmailPass = stripEnvQuotes(process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS);
+    const resendKey = stripEnvQuotes(process.env.RESEND_API_KEY);
+    const dbUrl = stripEnvQuotes(
+      process.env.DATABASE_URL ||
+        process.env.POSTGRES_URL ||
+        process.env.POSTGRES_URL_NON_POOLING ||
+        process.env.POSTGRES_PRISMA_URL ||
+        process.env.SUPABASE_DB_URL
+    );
+    const hasGmail = Boolean(gmailUser && gmailPass);
+    const hasResend = Boolean(
+      resendKey && !resendKey.toUpperCase().includes('YOUR_') && resendKey.length >= 16
+    );
+    res.status(200).json({
+      ok: true,
+      dbConfigured: Boolean(dbUrl),
+      mailConfigured: hasGmail || hasResend,
+      mailProvider: hasGmail ? 'gmail' : hasResend ? 'resend' : 'none',
+    });
+    return;
+  }
+
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'Method not allowed' });
     return;

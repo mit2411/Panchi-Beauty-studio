@@ -234,8 +234,11 @@ export async function sendEmailMessage(params: {
       ? Array.from(new Set([primaryPort, primaryPort === 465 ? 587 : 465]))
       : [primaryPort];
 
+    const rawEmailFrom = stripEnvQuotes(process.env.EMAIL_FROM);
     const fromHeader =
-      stripEnvQuotes(process.env.EMAIL_FROM) || `${STUDIO_NAME} <${gmailUser}>`;
+      rawEmailFrom && (!isGmail || rawEmailFrom.toLowerCase().includes(gmailUser.toLowerCase()))
+        ? rawEmailFrom
+        : `${STUDIO_NAME} <${gmailUser}>`;
 
     for (const port of portsToTry) {
       try {
@@ -252,7 +255,7 @@ export async function sendEmailMessage(params: {
           socketTimeout: 15000,
         });
 
-        await transporter.sendMail({
+        const info = await transporter.sendMail({
           from: fromHeader,
           to,
           bcc,
@@ -261,6 +264,18 @@ export async function sendEmailMessage(params: {
           text,
           html,
         });
+
+        if (
+          Array.isArray(info.rejected) &&
+          info.rejected.length > 0 &&
+          (!Array.isArray(info.accepted) || info.accepted.length === 0)
+        ) {
+          return {
+            sent: false,
+            configured: true,
+            error: `Mail server rejected recipient address (${to}). Please check the email spelling and try again.`,
+          };
+        }
 
         return { sent: true, provider: 'smtp', to };
       } catch (err) {
