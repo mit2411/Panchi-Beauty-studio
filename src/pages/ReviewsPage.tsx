@@ -94,52 +94,49 @@ export function ReviewsPage() {
   };
 
   return (
-    <div className="bg-[#FAF7F2] min-h-[82vh]">
-      {/* Header */}
-      <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
+    <div className="salon-bg-silk min-h-[82vh] text-[#231A1A]">
+      {/* Clean Editorial Header */}
+      <section className="salon-hero-glow border-b border-[#EAE0D7]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16 flex flex-col md:flex-row md:items-end justify-between gap-6"
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 py-14 sm:py-20 flex flex-col md:flex-row md:items-end justify-between gap-8"
         >
           <div>
-            <div className="flex items-center gap-2.5 mb-3">
-              <span className="w-6 h-px bg-[#B08D57]" />
-              <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
-                Live Guest Feedback
-              </p>
-            </div>
-            <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#241C1B] mb-3">
-              Reviews &amp; Ratings
+            <p className="text-sm font-semibold text-[#875F1E] mb-3">
+              Live Guest Feedback
+            </p>
+            <h1 className="font-serif text-4xl sm:text-6xl font-semibold tracking-tight text-[#181110] mb-3 leading-tight">
+              Reviews &amp; <em className="italic font-medium text-[#681E31]">Ratings</em>
             </h1>
-            <p className="text-sm sm:text-base text-[#5F4F4D] max-w-2xl leading-relaxed">
-              Every review written below is published directly in real time so visitors at{' '}
-              {STUDIO.name} can read authentic experiences from our guests.
+            <p className="text-base sm:text-[17px] text-[#463835] max-w-xl leading-relaxed">
+              Every review shared below publishes live so visitors at {STUDIO.name} can read
+              authentic experiences from Godhra.
             </p>
           </div>
 
-          <div className="bg-white border border-[#E5D5C5] rounded-xl px-6 py-4 flex items-center gap-5 shrink-0 shadow-xs">
+          <div className="flex items-center gap-8 bg-white border border-[#E5D8CC] rounded-2xl px-7 py-5 shrink-0 shadow-[0_14px_34px_-22px_rgba(24,17,16,0.16)]">
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-[#5F4F4D]">
+              <p className="text-[13px] font-medium text-[#6B5852]">
                 Google Rating
               </p>
-              <div className="flex items-center gap-1.5 mt-0.5 tabular-nums">
-                <span className="font-serif text-3xl font-semibold text-[#241C1B]">
+              <div className="flex items-center gap-1.5 mt-1 tabular-nums">
+                <span className="font-serif text-4xl font-semibold text-[#181110] leading-none">
                   {STUDIO.googleRating}
                 </span>
-                <Star className="w-5 h-5 fill-[#B08D57] text-[#B08D57]" />
+                <Star className="w-5 h-5 fill-[#A67C37] text-[#A67C37]" />
               </div>
             </div>
-            <div className="w-px h-10 bg-[#EFE6E3]" />
+            <div className="w-px h-11 bg-[#E7DDD4]" />
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-[#5F4F4D]">
+              <p className="text-[13px] font-medium text-[#6B5852]">
                 Website Reviews
               </p>
-              <p className="font-serif text-3xl font-semibold text-[#241C1B] tabular-nums mt-0.5">
+              <p className="font-serif text-4xl font-semibold text-[#181110] leading-none tabular-nums mt-1">
                 {reviews.length}
                 {reviews.length > 0 && (
-                  <span className="font-sans text-xs font-normal text-[#5F4F4D] ml-1.5">
+                  <span className="font-sans text-sm font-normal text-[#6B5852] ml-2">
                     ({liveAverage} avg)
                   </span>
                 )}
@@ -149,18 +146,21 @@ export function ReviewsPage() {
         </motion.div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-12 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+      <section className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 py-16 pb-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
         {/* Write a Review Form */}
-        <div className="lg:col-span-5 bg-white border border-[#E5D5C5] rounded-xl p-6 sm:p-8 lg:sticky lg:top-24 shadow-xs">
-          <h2 className="font-serif text-2xl font-semibold text-[#241C1B] mb-1.5">
+        <div className="lg:col-span-5 bg-white border border-[#E5D8CC] rounded-2xl p-7 sm:p-9 lg:sticky lg:top-24 shadow-[0_16px_40px_-26px_rgba(24,17,16,0.16)]">
+          <p className="text-sm font-semibold text-[#875F1E] mb-2">
+            Share Your Visit
+          </p>
+          <h2 className="font-serif text-3xl font-semibold text-[#181110] mb-2">
             Write a Review
           </h2>
-          <p className="text-xs text-[#5F4F4D] mb-6 leading-relaxed">
+          <p className="text-sm text-[#4F403C] mb-6 leading-relaxed">
             No login required — your feedback goes live on the website immediately.
           </p>
 
           {!isSupabaseConfigured && (
-            <div className="mb-4 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937] leading-relaxed">
+            <div className="mb-4 border border-[#D4B1B7] bg-[#FDF4F5] px-4 py-3 text-xs text-[#4D1724] leading-relaxed">
               Supabase environment variables (<code className="font-mono">VITE_SUPABASE_URL</code>{' '}
               and <code className="font-mono">VITE_SUPABASE_ANON_KEY</code>) are needed to save
               and display live reviews.
@@ -170,7 +170,7 @@ export function ReviewsPage() {
           {errorMsg && (
             <div
               role="alert"
-              className="mb-4 rounded-md border border-[#E6C5CB] bg-[#FDF4F5] px-4 py-3 text-xs text-[#6E2937]"
+              className="mb-4 border border-[#D4B1B7] bg-[#FDF4F5] px-4 py-3 text-xs text-[#4D1724]"
             >
               {errorMsg}
             </div>
@@ -180,7 +180,7 @@ export function ReviewsPage() {
             <div>
               <label
                 htmlFor="review-name"
-                className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                className="block text-[11px] uppercase tracking-[0.12em] font-semibold text-[#3F3533] mb-1.5"
               >
                 Your Name *
               </label>
@@ -192,15 +192,15 @@ export function ReviewsPage() {
                 value={reviewerName}
                 onChange={(e) => setReviewerName(e.target.value)}
                 placeholder="e.g. Priya Patel"
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F6] border border-[#D6C9B8] text-[#171211] focus:outline-none focus:border-[#4D1724]"
               />
             </div>
 
             <div>
-              <span className="block text-xs font-medium text-[#241C1B] mb-2">
+              <span className="block text-[11px] uppercase tracking-[0.12em] font-semibold text-[#3F3533] mb-2">
                 Your Rating *
               </span>
-              <div className="flex items-center gap-1.5" role="radiogroup" aria-label="Star rating">
+              <div className="flex items-center gap-1" role="radiogroup" aria-label="Star rating">
                 {[1, 2, 3, 4, 5].map((value) => (
                   <button
                     key={value}
@@ -209,18 +209,18 @@ export function ReviewsPage() {
                     aria-checked={rating === value}
                     aria-label={`${value} star${value > 1 ? 's' : ''}`}
                     onClick={() => setRating(value)}
-                    className="p-1 rounded hover:bg-[#F9F1F2] transition-colors cursor-pointer"
+                    className="p-1 hover:opacity-80 transition-opacity cursor-pointer"
                   >
                     <Star
                       className={`w-6 h-6 transition-colors ${
                         value <= rating
-                          ? 'fill-[#B08D57] text-[#B08D57]'
-                          : 'text-[#D6C8C4]'
+                          ? 'fill-[#C29E61] text-[#C29E61]'
+                          : 'text-[#CFC3B4]'
                       }`}
                     />
                   </button>
                 ))}
-                <span className="ml-2 text-xs font-medium text-[#5F4F4D] tabular-nums">
+                <span className="ml-2 text-xs font-medium text-[#5C514E] tabular-nums">
                   {rating} / 5
                 </span>
               </div>
@@ -229,7 +229,7 @@ export function ReviewsPage() {
             <div>
               <label
                 htmlFor="review-service"
-                className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                className="block text-[11px] uppercase tracking-[0.12em] font-semibold text-[#3F3533] mb-1.5"
               >
                 Service Taken (optional)
               </label>
@@ -237,7 +237,7 @@ export function ReviewsPage() {
                 id="review-service"
                 value={serviceName}
                 onChange={(e) => setServiceName(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F6] border border-[#D6C9B8] text-[#171211] focus:outline-none focus:border-[#4D1724]"
               >
                 <option value="">Select category (optional)</option>
                 <option value="Wedding & Party Makeup">Wedding &amp; Party Makeup</option>
@@ -252,7 +252,7 @@ export function ReviewsPage() {
             <div>
               <label
                 htmlFor="review-comment"
-                className="block text-xs font-medium text-[#241C1B] mb-1.5"
+                className="block text-[11px] uppercase tracking-[0.12em] font-semibold text-[#3F3533] mb-1.5"
               >
                 Your Review *
               </label>
@@ -264,98 +264,93 @@ export function ReviewsPage() {
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 placeholder="Share your experience with our makeup, hairstyling, facial, or studio team..."
-                className="w-full px-3.5 py-2.5 text-sm rounded-md border border-[#E7DCD6] bg-[#FAF7F2] text-[#241C1B] focus:outline-none focus:border-[#8C3949] resize-y"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#FBF9F6] border border-[#D6C9B8] text-[#171211] focus:outline-none focus:border-[#4D1724] resize-y"
               />
             </div>
 
             <button
               type="submit"
               disabled={submitting || !isSupabaseConfigured}
-              className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors disabled:opacity-60 cursor-pointer shadow-xs"
+              className="w-full inline-flex items-center justify-center gap-2 py-3.5 px-5 text-[11.5px] font-semibold tracking-[0.16em] uppercase text-[#FBF9F6] bg-[#171211] hover:bg-[#4D1724] transition-colors disabled:opacity-60 cursor-pointer"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-3.5 h-3.5" />
               <span>{submitting ? 'Publishing Review...' : 'Post Review Live'}</span>
             </button>
           </form>
         </div>
 
-        {/* Live Reviews List */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="flex items-center justify-between border-b border-[#E7DCD6] pb-3">
-            <h2 className="font-serif text-2xl font-semibold text-[#241C1B]">
-              Guest Reviews
+        {/* Unboxed Editorial Pull-Quote Reviews List */}
+        <div className="lg:col-span-7">
+          <div className="flex items-baseline justify-between border-b border-[#DDD2C5] pb-4 mb-2">
+            <h2 className="font-serif text-3xl font-medium text-[#171211]">
+              Guest Reflections
             </h2>
-            <span className="text-xs text-[#5F4F4D] tabular-nums">
+            <span className="text-xs text-[#6E605B] tabular-nums">
               {reviews.length} {reviews.length === 1 ? 'review' : 'reviews'}
             </span>
           </div>
 
           {loading ? (
-            <div className="space-y-4">
+            <div className="divide-y divide-[#E6DDD1]">
               {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-28 rounded-xl bg-white border border-[#E7DCD6] animate-pulse"
-                />
+                <div key={i} className="h-28 py-8 bg-transparent animate-pulse" />
               ))}
             </div>
           ) : reviews.length === 0 ? (
-            <div className="bg-white border border-[#E7DCD6] rounded-xl py-16 px-6 text-center">
-              <h3 className="font-serif text-2xl font-semibold text-[#241C1B] mb-2">
+            <div className="py-16 border-b border-[#E6DDD1]">
+              <h3 className="font-serif text-3xl font-medium text-[#171211] mb-2">
                 No website reviews posted yet
               </h3>
-              <p className="text-sm text-[#5F4F4D] max-w-md mx-auto">
-                Be the first guest to share your experience at {STUDIO.name}. Your review
-                will appear here immediately for everyone.
+              <p className="text-sm text-[#5C514E] max-w-md font-light">
+                Be the first guest to share your experience at {STUDIO.name}. Your review will
+                appear here immediately for everyone.
               </p>
             </div>
           ) : (
-            <div className="space-y-4">
+            <div className="divide-y divide-[#E2D8CC] border-b border-[#E2D8CC]">
               <AnimatePresence initial={false}>
                 {reviews.map((review, index) => (
                   <motion.article
                     key={review.id}
-                    initial={{ opacity: 0, y: 14 }}
+                    initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{
                       duration: 0.35,
                       delay: Math.min(index * 0.04, 0.2),
                       ease: [0.16, 1, 0.3, 1],
                     }}
-                    className="bg-white border border-[#E7DCD6] rounded-xl p-6 space-y-3 hover:border-[#C7A76C] transition-colors shadow-2xs"
+                    className="py-8 flex flex-col sm:flex-row sm:items-start gap-6"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-serif text-lg font-semibold text-[#241C1B]">
-                          {review.reviewerName}
-                        </h3>
-                        <p className="text-xs text-[#5F4F4D] tabular-nums">
-                          {review.serviceName ? `${review.serviceName} · ` : ''}
-                          {new Date(review.createdAt).toLocaleDateString('en-IN', {
-                            day: '2-digit',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </p>
-                      </div>
+                    <div className="sm:w-48 shrink-0">
                       <div
-                        className="flex items-center gap-0.5 shrink-0"
+                        className="flex items-center gap-0.5 mb-2"
                         aria-label={`${review.rating} out of 5 stars`}
                       >
                         {Array.from({ length: 5 }).map((_, i) => (
                           <Star
                             key={i}
-                            className={`w-4 h-4 ${
+                            className={`w-3.5 h-3.5 ${
                               i < review.rating
-                                ? 'fill-[#B08D57] text-[#B08D57]'
-                                : 'text-[#DED2CE]'
+                                ? 'fill-[#C29E61] text-[#C29E61]'
+                                : 'text-[#DED5CA]'
                             }`}
                           />
                         ))}
                       </div>
+                      <h3 className="text-sm font-semibold text-[#171211]">
+                        {review.reviewerName}
+                      </h3>
+                      <p className="text-xs text-[#7B6D67] mt-0.5 tabular-nums">
+                        {review.serviceName ? `${review.serviceName} · ` : ''}
+                        {new Date(review.createdAt).toLocaleDateString('en-IN', {
+                          day: '2-digit',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </p>
                     </div>
-                    <p className="text-sm text-[#4A3E3C] leading-relaxed whitespace-pre-wrap">
-                      {review.comment}
+                    <p className="font-serif text-xl sm:text-[23px] italic text-[#2B2321] leading-snug whitespace-pre-wrap flex-1">
+                      &ldquo;{review.comment}&rdquo;
                     </p>
                   </motion.article>
                 ))}

@@ -276,44 +276,41 @@ export function ServicesPage() {
   };
 
   return (
-    <div className="bg-[#FAF7F2] min-h-[80vh]">
-      {/* Page header */}
-      <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
+    <div className="salon-bg-silk min-h-[80vh] text-[#231A1A]">
+      {/* Clean Architectural Header */}
+      <section className="salon-hero-glow border-b border-[#EAE0D7]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16"
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 py-14 sm:py-20"
         >
-          <div className="flex items-center gap-2.5 mb-3">
-            <span className="w-6 h-px bg-[#B08D57]" />
-            <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
-              Full Studio Menu
-            </p>
-          </div>
+          <p className="text-sm font-semibold text-[#875F1E] mb-3">
+            Full Studio Menu · {services.length} Curated Services
+          </p>
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
             <div>
-              <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#241C1B] mb-3">
-                Services &amp; Pricing
+              <h1 className="font-serif text-4xl sm:text-6xl font-semibold tracking-tight text-[#181110] mb-3 leading-tight">
+                Services &amp; <em className="italic font-medium text-[#681E31]">Pricing</em>
               </h1>
-              <p className="text-sm sm:text-base text-[#5F4F4D] max-w-2xl leading-relaxed">
-                Explore all {services.length} services across 8 categories with transparent
-                starting rates. Final pricing may vary slightly by hair length, product choice, or
-                custom styling.
+              <p className="text-base sm:text-[17px] text-[#463835] max-w-2xl leading-relaxed">
+                Explore {services.length} treatments across {SERVICE_CATEGORIES.length} categories
+                with transparent starting rates. Final pricing may vary slightly by hair length,
+                product choice, or custom styling.
               </p>
               {discountedCount > 0 && (
-                <p className="inline-flex items-center gap-1.5 mt-3 px-3 py-1 rounded border border-[#C7A76C] bg-[#FDFBF6] text-xs font-semibold text-[#6E2937]">
-                  <Tag className="w-3.5 h-3.5 text-[#A68246]" />
+                <p className="inline-flex items-center gap-2 mt-3 text-sm font-semibold text-[#681E31]">
+                  <Tag className="w-4 h-4 text-[#A67C37]" />
                   <span>
                     {discountedCount} {discountedCount === 1 ? 'service has' : 'services have'}{' '}
-                    active studio discount right now
+                    an active studio discount right now
                   </span>
                 </p>
               )}
             </div>
             <Link
               to="/booking"
-              className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 text-[15px] font-semibold text-white bg-[#681E31] rounded-full hover:bg-[#4B1423] active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
             >
               <span>Book Appointment</span>
               <ArrowRight className="w-4 h-4" />
@@ -322,77 +319,73 @@ export function ServicesPage() {
         </motion.div>
       </section>
 
-      {/* Outstation Marriage Callout */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 pt-8">
-        <div className="bg-[#F9F1F2] border border-[#E5D5C5] rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <p className="inline-flex items-center gap-1.5 text-[11px] font-medium tracking-[0.14em] uppercase text-[#A68246]">
-              <Navigation className="w-3.5 h-3.5" />
-              <span>Outstation &amp; Destination Marriage Travel</span>
+      {/* Outstation Marriage Callout (Price-Free) */}
+      <section className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 pt-10">
+        <div className="salon-bg-plum rounded-2xl text-white p-7 sm:p-10 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="space-y-1.5">
+            <p className="inline-flex items-center gap-2 text-sm font-medium text-[#F1D59D]">
+              <Navigation className="w-4 h-4" />
+              <span>Outstation &amp; Destination Weddings</span>
             </p>
-            <h2 className="font-serif text-xl sm:text-2xl font-semibold text-[#241C1B]">
-              Need Makeup Team at Your Marriage Venue Outside Godhra?
+            <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-white">
+              Need our makeup team at a wedding venue outside Godhra?
             </h2>
-            <p className="text-xs sm:text-sm text-[#5F4F4D]">
-              Select your destination city, distance zone, ceremonies, and total family looks in
-              our dedicated Long-Distance Marriage booking flow.
-            </p>
           </div>
           <Link
             to="/booking?mode=outstation"
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-7 py-3 text-[15px] font-semibold text-[#181110] bg-[#F4DFB6] rounded-full hover:bg-white active:scale-[0.98] transition-all whitespace-nowrap shrink-0"
           >
-            <span>Book Outstation Makeup</span>
+            <span>Outstation Booking</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
       </section>
 
       {/* Filter & search controls */}
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 pt-8 pb-12">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-[#E7DCD6]">
-          <div className="relative w-full lg:w-80">
-            <Search className="w-4 h-4 text-[#8C7A77] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+      <section className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 pt-10 pb-16">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 pb-6 border-b border-[#E5D9CE]">
+          <div className="relative w-full lg:w-96">
+            <Search className="w-4 h-4 text-[#875F1E] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search facial, keratin, nail, beard..."
               aria-label="Search studio services"
-              className="w-full pl-10 pr-9 py-2.5 text-sm bg-white border border-[#E7DCD6] rounded-md text-[#241C1B] placeholder:text-[#968683] focus:outline-none focus:border-[#8C3949]"
+              className="w-full pl-10 pr-9 py-3 text-[15px] bg-white border border-[#DED2C6] rounded-full text-[#181110] placeholder:text-[#827069] focus:outline-none focus:border-[#681E31]"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#5F4F4D] hover:text-[#241C1B]"
+                className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-[#5A4843] hover:text-[#181110] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </div>
 
-          <p className="text-xs text-[#5F4F4D] tabular-nums whitespace-nowrap">
+          <p className="text-sm text-[#5A4843] tabular-nums whitespace-nowrap">
             Showing {totalShown} of {services.length} services
           </p>
         </div>
 
-        {/* Category filter tabs */}
+        {/* Category Filter Tabs */}
         <div
           role="tablist"
           aria-label="Filter services by category"
-          className="flex flex-wrap gap-2 py-5 border-b border-[#EFE6E3]"
+          className="flex flex-wrap gap-2 py-6 border-b border-[#E7DDD4]"
         >
           <button
             type="button"
             role="tab"
             aria-selected={selectedCategory === 'All'}
             onClick={() => setSelectedCategory('All')}
-            className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+            className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap cursor-pointer ${
               selectedCategory === 'All'
-                ? 'bg-[#8C3949] text-white shadow-2xs'
-                : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B] hover:border-[#C7A76C] hover:bg-[#F9F1F2]'
+                ? 'bg-[#681E31] text-white font-semibold'
+                : 'bg-white border border-[#E0D5C9] text-[#463835] hover:border-[#681E31] hover:text-[#181110]'
             }`}
           >
             All ({services.length})
@@ -407,10 +400,10 @@ export function ServicesPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setSelectedCategory(category)}
-                className={`px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                className={`px-4 py-2 rounded-full text-sm font-medium transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
                   active
-                    ? 'bg-[#8C3949] text-white shadow-2xs'
-                    : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B] hover:border-[#C7A76C] hover:bg-[#F9F1F2]'
+                    ? 'bg-[#681E31] text-white font-semibold'
+                    : 'bg-white border border-[#E0D5C9] text-[#463835] hover:border-[#681E31] hover:text-[#181110]'
                 }`}
               >
                 {category} ({count})
@@ -434,100 +427,89 @@ export function ServicesPage() {
                 setQuery('');
                 setSelectedCategory('All');
               }}
-              className="px-5 py-2.5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors cursor-pointer"
+              className="px-6 py-3 text-xs font-semibold tracking-[0.14em] uppercase text-[#FBF9F6] bg-[#171211] hover:bg-[#4D1724] transition-colors cursor-pointer"
             >
               Show All {services.length} Services
             </button>
           </div>
         ) : (
-          <div className="divide-y divide-[#EFE6E3]">
+          <div className="divide-y divide-[#DDD2C5]">
             {grouped.map((group) => (
               <motion.div
                 key={group.category}
-                initial={{ opacity: 0, y: 14 }}
+                initial={{ opacity: 0, y: 12 }}
                 whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.08 }}
+                viewport={{ once: true, amount: 0.06 }}
                 transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-                className="py-12 first:pt-10"
+                className="py-14 first:pt-12"
               >
-                <div className="flex items-baseline justify-between gap-4 mb-6">
-                  <div className="flex items-center gap-3">
-                    <span className="w-5 h-px bg-[#B08D57]" />
-                    <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-[#241C1B]">
-                      {group.category}
-                    </h2>
-                  </div>
-                  <span className="text-xs text-[#5F4F4D] tabular-nums whitespace-nowrap">
+                <div className="flex items-baseline justify-between gap-4 mb-8">
+                  <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#181110]">
+                    {group.category}
+                  </h2>
+                  <span className="text-sm font-medium text-[#875F1E] tabular-nums whitespace-nowrap">
                     {group.services.length}{' '}
                     {group.services.length === 1 ? 'service' : 'services'}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
+                {/* Spacious 3-Column Luxury Salon Cards */}
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
                   {group.services.map((service) => {
                     const hasDiscount =
                       (service.discountPercent || 0) > 0 &&
                       Boolean(service.originalPrice && service.originalPrice > service.price);
                     return (
-                      <motion.div
+                      <article
                         key={service.id}
-                        whileHover={{ y: -2 }}
-                        transition={{ duration: 0.18 }}
-                        className={`flex flex-col sm:flex-row sm:items-start justify-between gap-3 bg-white border rounded-xl px-5 py-4 hover:shadow-sm transition-all duration-200 ${
-                          hasDiscount
-                            ? 'border-[#C7A76C] bg-[#FFFDF9]'
-                            : 'border-[#E7DCD6] hover:border-[#C7A76C]'
-                        }`}
+                        className="group salon-atelier-card border border-[#E7DDD4] rounded-2xl p-6 flex flex-col justify-between hover:border-[#C2A06B] hover:-translate-y-0.5"
                       >
-                        <div className="flex-1 min-w-0">
-                          <div className="flex flex-wrap items-baseline gap-2 mb-1">
-                            <span className="text-xs font-medium text-[#B08D57] tabular-nums shrink-0">
-                              {String(service.number).padStart(2, '0')}.
+                        <div>
+                          <div className="flex items-center justify-between gap-3 mb-2">
+                            <span className="font-serif italic text-sm font-semibold text-[#A67C37] tabular-nums">
+                              No. {String(service.number).padStart(2, '0')}
+                              {service.isCustom ? ' · New' : ''}
                             </span>
-                            <h3 className="font-serif text-base font-semibold text-[#241C1B] leading-snug">
-                              {service.name}
-                            </h3>
-                            {service.isCustom && (
-                              <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F5EAEB] border border-[#E5D5C5] text-[#6E2937]">
-                                New
-                              </span>
-                            )}
                             {hasDiscount && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-[#6E2937] text-[#F3E5C8]">
+                              <span className="text-xs font-bold text-[#681E31] shrink-0">
                                 {service.discountLabel
-                                  ? `${service.discountLabel} · ${service.discountPercent}% OFF`
-                                  : `${service.discountPercent}% OFF`}
+                                  ? `${service.discountLabel} (${service.discountPercent}% Off)`
+                                  : `${service.discountPercent}% Off`}
                               </span>
                             )}
                           </div>
-                          <p className="text-xs sm:text-sm text-[#5F4F4D] leading-relaxed pl-6">
+                          <h3 className="font-serif text-[23px] font-semibold text-[#181110] leading-snug group-hover:text-[#681E31] transition-colors">
+                            {service.name}
+                          </h3>
+                          <p className="text-[14.5px] text-[#4F403C] leading-relaxed mt-2 mb-6">
                             {service.description}
                           </p>
                         </div>
 
-                        <div className="pl-6 sm:pl-0 sm:text-right flex sm:flex-col items-center sm:items-end justify-between gap-1.5 shrink-0">
-                          <div className="text-right">
+                        <div className="pt-4 border-t border-[#EEE6DE] flex items-center justify-between gap-4">
+                          <div className="tabular-nums flex items-baseline gap-2">
+                            <span
+                              className={`text-xl font-bold whitespace-nowrap ${
+                                hasDiscount ? 'text-[#681E31]' : 'text-[#181110]'
+                              }`}
+                            >
+                              {formatINR(service.price)}
+                            </span>
                             {hasDiscount && service.originalPrice && (
-                              <span className="block text-[11px] text-[#8C7A77] line-through tabular-nums">
+                              <span className="text-sm text-[#85726C] line-through">
                                 {formatINR(service.originalPrice)}
                               </span>
                             )}
-                            <span
-                              className={`text-sm font-semibold tabular-nums whitespace-nowrap ${
-                                hasDiscount ? 'text-[#6E2937]' : 'text-[#241C1B]'
-                              }`}
-                            >
-                              {formatINR(service.price)} onwards
-                            </span>
                           </div>
                           <Link
                             to={`/booking?service=${encodeURIComponent(service.id)}`}
-                            className="text-xs font-medium text-[#8C3949] hover:text-[#6E2937] underline underline-offset-2 whitespace-nowrap"
+                            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-semibold text-[#681E31] bg-[#F7ECEA] hover:bg-[#681E31] hover:text-white active:scale-[0.97] transition-all whitespace-nowrap"
                           >
-                            Book
+                            <span>Book</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
                           </Link>
                         </div>
-                      </motion.div>
+                      </article>
                     );
                   })}
                 </div>
@@ -538,7 +520,7 @@ export function ServicesPage() {
       </section>
 
       {/* Owner Services Manager Panel (appears after unlocking with Gallery Password) */}
-      <div ref={managerPanelRef} className="max-w-7xl mx-auto px-5 sm:px-8">
+      <div ref={managerPanelRef} className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16">
         <AnimatePresence>
           {managerToken && (
             <motion.section

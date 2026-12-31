@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
@@ -10,6 +10,7 @@ export function Navbar() {
   const { user, signOut } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const handleLogout = async () => {
@@ -32,53 +33,68 @@ export function Navbar() {
     { to: '/my-bookings', label: 'My Bookings' },
   ];
 
-  const linkClass = ({ isActive }: { isActive: boolean }) =>
-    `text-[13px] tracking-wide font-medium whitespace-nowrap shrink-0 transition-colors border-b-[1.5px] pb-1 ${
-      isActive
-        ? 'text-[#8C3949] border-[#B08D57]'
-        : 'text-[#5D4E4C] border-transparent hover:text-[#241C1B] hover:border-[#D9C49C]'
-    }`;
+  const isRouteActive = (to: string) =>
+    to === '/' ? location.pathname === '/' : location.pathname.startsWith(to);
 
   return (
-    <header className="sticky top-0 z-40 w-full bg-[#FAF7F2]/95 backdrop-blur-md border-b border-[#E7DCD6]">
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 h-18 flex items-center justify-between gap-6 lg:gap-8">
-        {/* Zone 1: Brand crest logo + single-line wordmark */}
+    <header className="sticky top-0 z-40 w-full bg-[#FFFCFA]/95 backdrop-blur-md border-b border-[#EAE0D7]">
+      <div className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 h-20 flex items-center justify-between gap-6 lg:gap-8">
+        {/* Brand */}
         <Link
           to="/"
           onClick={() => setMobileOpen(false)}
-          className="inline-flex items-center gap-2.5 font-serif text-xl sm:text-[22px] font-semibold tracking-tight text-[#241C1B] whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C3949] rounded"
+          className="group inline-flex items-center gap-3 whitespace-nowrap shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#681E31] rounded-lg"
         >
           <img
             src={STUDIO.logo}
             alt="Panchi Beauty Studio logo"
-            className="w-9 h-9 rounded-full object-cover border border-[#C7A76C] bg-[#141414] shrink-0 shadow-2xs"
+            className="w-10 h-10 rounded-full object-cover border border-[#C7A15E] bg-[#181110] shrink-0 transition-transform duration-300 group-hover:scale-105"
           />
-          <span>{STUDIO.name}</span>
+          <span className="font-serif text-[22px] sm:text-[25px] font-semibold tracking-tight text-[#181110] leading-none">
+            {STUDIO.name}
+          </span>
         </Link>
 
-        {/* Zone 2: Clean single-line text links including Home */}
-        <nav className="hidden md:flex items-center gap-5 lg:gap-7" aria-label="Main navigation">
-          {navLinks.map((item) => (
-            <NavLink key={item.to} to={item.to} end={item.to === '/'} className={linkClass}>
-              {item.label}
-            </NavLink>
-          ))}
+        {/* Clean Customer Navigation with sliding antique-gold underline */}
+        <nav className="hidden md:flex items-center gap-6 lg:gap-8" aria-label="Main navigation">
+          {navLinks.map((item) => {
+            const active = isRouteActive(item.to);
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/'}
+                className={`relative py-2 text-[15px] font-medium whitespace-nowrap shrink-0 transition-colors ${
+                  active ? 'text-[#5E1B2C] font-semibold' : 'text-[#4B3A36] hover:text-[#1D1313]'
+                }`}
+              >
+                {item.label}
+                {active && (
+                  <motion.span
+                    layoutId="nav-active-underline"
+                    transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                    className="absolute left-0 right-0 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#5E1B2C] via-[#C79C4E] to-[#5E1B2C]"
+                  />
+                )}
+              </NavLink>
+            );
+          })}
         </nav>
 
-        {/* Zone 3: 1 primary action */}
+        {/* Primary Action */}
         <div className="hidden md:flex items-center shrink-0">
           {user ? (
             <button
               type="button"
               onClick={handleLogout}
-              className="px-5 py-2 text-xs font-medium tracking-wider uppercase text-[#241C1B] border border-[#D9C49C] bg-white rounded-md hover:bg-[#F9F1F2] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-6 py-2.5 text-[14px] font-semibold text-[#5E1B2C] border border-[#C9A875] bg-[#FAF2E9] rounded-full hover:bg-[#EFE2D4] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               Sign Out
             </button>
           ) : (
             <Link
               to="/login"
-              className="px-5 py-2 text-xs font-medium tracking-wider uppercase text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors whitespace-nowrap shrink-0 shadow-xs"
+              className="px-7 py-2.5 text-[14px] font-semibold text-[#FFFDF9] bg-gradient-to-r from-[#5E1B2C] to-[#461220] rounded-full hover:brightness-110 active:scale-[0.98] transition-all whitespace-nowrap shrink-0 shadow-[0_8px_18px_-8px_rgba(94,27,44,0.55)]"
             >
               Sign In
             </Link>
@@ -89,45 +105,52 @@ export function Navbar() {
         <button
           type="button"
           onClick={() => setMobileOpen((prev) => !prev)}
-          aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
           aria-expanded={mobileOpen}
-          className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-md text-[#241C1B] hover:bg-[#F9F1F2] transition-colors cursor-pointer"
+          aria-label="Toggle navigation menu"
+          className="md:hidden inline-flex items-center justify-center w-11 h-11 rounded-full text-[#1D1313] hover:bg-[#FAF2E9] active:scale-95 transition-all cursor-pointer"
         >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          {mobileOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
       </div>
 
-      {/* Mobile navigation drawer */}
+      {/* Mobile Drawer (Customer Links Only) */}
       <AnimatePresence>
         {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            className="md:hidden border-t border-[#E7DCD6] bg-[#FAF7F2]"
+          <motion.nav
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            aria-label="Mobile navigation"
+            className="md:hidden overflow-hidden border-t border-[#ECE2DA] bg-[#FFFDF9] shadow-xl"
           >
-            <nav className="px-5 py-4 flex flex-col gap-1" aria-label="Mobile navigation">
-              {navLinks.map((item) => (
-                <NavLink
+            <div className="px-6 py-5 space-y-1">
+              {navLinks.map((item, idx) => (
+                <motion.div
                   key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  onClick={() => setMobileOpen(false)}
-                  className={({ isActive }) =>
-                    `py-2.5 text-sm font-medium border-b border-[#EFE6E3] ${
-                      isActive ? 'text-[#8C3949]' : 'text-[#241C1B]'
-                    }`
-                  }
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: idx * 0.035, duration: 0.22 }}
                 >
-                  {item.label}
-                </NavLink>
+                  <NavLink
+                    to={item.to}
+                    end={item.to === '/'}
+                    onClick={() => setMobileOpen(false)}
+                    className={({ isActive }) =>
+                      `block py-3.5 text-[16px] font-medium border-b border-[#F2EAE3] transition-colors ${
+                        isActive ? 'text-[#5E1B2C] font-semibold' : 'text-[#3E2F2C] hover:text-[#1D1313]'
+                      }`
+                    }
+                  >
+                    {item.label}
+                  </NavLink>
+                </motion.div>
               ))}
-              <div className="pt-3 flex flex-col gap-2">
+              <div className="pt-4 flex flex-col gap-3">
                 <Link
                   to="/booking"
                   onClick={() => setMobileOpen(false)}
-                  className="w-full text-center px-5 py-2.5 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors"
+                  className="w-full py-3.5 text-center text-[15px] font-semibold text-white bg-[#5E1B2C] rounded-full hover:bg-[#461220] transition-colors"
                 >
                   Book Appointment
                 </Link>
@@ -135,7 +158,7 @@ export function Navbar() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full text-center px-5 py-2.5 text-sm font-medium text-[#241C1B] border border-[#D9C49C] bg-white rounded-md hover:bg-[#F9F1F2] transition-colors cursor-pointer"
+                    className="w-full py-3.5 text-[15px] font-semibold text-[#5E1B2C] border border-[#C9A875] rounded-full cursor-pointer"
                   >
                     Sign Out
                   </button>
@@ -143,14 +166,14 @@ export function Navbar() {
                   <Link
                     to="/login"
                     onClick={() => setMobileOpen(false)}
-                    className="w-full text-center px-5 py-2.5 text-sm font-medium text-[#241C1B] border border-[#D9C49C] bg-white rounded-md hover:bg-[#F9F1F2] transition-colors"
+                    className="w-full py-3.5 text-center text-[15px] font-semibold text-[#1D1313] border border-[#C9A875] rounded-full hover:bg-[#FAF2E9] transition-colors"
                   >
                     Sign In
                   </Link>
                 )}
               </div>
-            </nav>
-          </motion.div>
+            </div>
+          </motion.nav>
         )}
       </AnimatePresence>
     </header>

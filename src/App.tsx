@@ -7,6 +7,7 @@ import { ServicesProvider } from './contexts/ServicesContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
+import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { SeoHead } from './components/SeoHead';
 import { ContentProtection } from './components/ContentProtection';
 import { AIChatButton } from './components/AIChatButton';
@@ -52,10 +53,10 @@ function AnimatedRoutes() {
     <AnimatePresence mode="wait" initial={false}>
       <motion.div
         key={location.pathname}
-        initial={{ opacity: 0, y: 6 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+        exit={{ opacity: 0, y: -8 }}
+        transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
       >
         <Routes location={location}>
           <Route path="/" element={<HomePage />} />
@@ -110,7 +111,8 @@ export default function App() {
                 <ContentProtection />
                 <ScrollToTop />
                 <RecoveryRedirect />
-                <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#241C1B]">
+                <ScrollProgressBar />
+                <div className="min-h-screen flex flex-col bg-[#FBF7F2] text-[#1D1313]">
                   <Navbar />
                   <main className="flex-1">
                     <AnimatedRoutes />

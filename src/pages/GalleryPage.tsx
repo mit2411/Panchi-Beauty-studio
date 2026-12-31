@@ -295,33 +295,29 @@ export function GalleryPage() {
   };
 
   return (
-    <div className="bg-[#FAF7F2] min-h-[80vh]">
-      <section className="bg-gradient-to-b from-[#F9F1F2] via-[#FAF7F2] to-[#FAF7F2] border-b border-[#E5D5C5]">
+    <div className="salon-bg-silk min-h-[80vh] text-[#231A1A]">
+      {/* Bright Luxury Textured Header */}
+      <section className="salon-hero-glow border-b border-[#E3D1BF]">
         <motion.div
           initial={{ opacity: 0, y: 14 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          className="max-w-7xl mx-auto px-5 sm:px-8 py-14 sm:py-16 flex flex-col sm:flex-row sm:items-end justify-between gap-6"
+          className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 py-14 sm:py-18"
         >
-          <div>
-            <div className="flex items-center gap-2.5 mb-3">
-              <span className="w-6 h-px bg-[#B08D57]" />
-              <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
-                Real Studio Portfolio
-              </p>
-            </div>
-            <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#241C1B] mb-3">
-              Photo Gallery
-            </h1>
-            <p className="text-sm sm:text-base text-[#5F4F4D] max-w-2xl leading-relaxed">
-              Wedding makeovers, floral hairstyles, Gujarati Panetar &amp; Patola draping,
-              festive glam, and behind-the-scenes moments at {STUDIO.name}, Godhra.
-            </p>
-          </div>
+          <p className="text-xs font-semibold tracking-[0.18em] uppercase text-[#9E7735] mb-3">
+            Studio Lookbook · {items.length} Looks
+          </p>
+          <h1 className="font-serif text-4xl sm:text-6xl font-semibold tracking-tight text-[#181110] mb-3 leading-tight">
+            Photo <em className="italic font-medium text-[#681E31]">Gallery</em>
+          </h1>
+          <p className="text-base sm:text-[17px] text-[#463835] max-w-2xl leading-relaxed">
+            Wedding makeovers, floral hairstyles, Gujarati Panetar &amp; Patola draping, festive
+            glam, and behind-the-scenes artistry at {STUDIO.name}, Godhra.
+          </p>
         </motion.div>
       </section>
 
-      <section className="max-w-7xl mx-auto px-5 sm:px-8 py-12 pb-20 space-y-10">
+      <section className="max-w-[1600px] mx-auto px-5 sm:px-8 lg:px-12 xl:px-16 py-12 pb-24 space-y-10">
         {/* Password-Unlocked Studio Photo Uploader Panel */}
         <AnimatePresence>
           {managerToken && (
@@ -556,11 +552,11 @@ export function GalleryPage() {
           )}
         </AnimatePresence>
 
-        {/* Filter Bar */}
+        {/* Hairline Filter Bar */}
         <div
           role="tablist"
           aria-label="Filter gallery images"
-          className="flex flex-wrap gap-2"
+          className="flex flex-wrap gap-x-7 gap-y-2 pb-5 border-b border-[#E2D8CC]"
         >
           {GALLERY_FILTERS.map((item) => {
             const active = filter === item;
@@ -571,10 +567,10 @@ export function GalleryPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setFilter(item)}
-                className={`px-4 py-2 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+                className={`pb-1.5 text-xs font-medium tracking-[0.1em] uppercase border-b transition-colors cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'bg-[#8C3949] text-white shadow-xs'
-                    : 'bg-white border border-[#E7DCD6] text-[#5F4F4D] hover:text-[#241C1B] hover:border-[#C7A76C] hover:bg-[#F9F1F2]'
+                    ? 'text-[#4D1724] border-[#C29E61] font-semibold'
+                    : 'text-[#6E605B] border-transparent hover:text-[#171211]'
                 }`}
               >
                 {item}
@@ -583,30 +579,29 @@ export function GalleryPage() {
           })}
         </div>
 
-        {/* Exact Same Studio Framed 4:5 Card Grid */}
+        {/* Borderless Editorial 4:5 Lookbook Grid */}
         <motion.div
           layout
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-7"
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-10"
         >
           <AnimatePresence mode="popLayout">
             {visibleItems.map((item, idx) => (
               <motion.div
                 layout
                 key={item.id}
-                initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.96 }}
+                initial={{ opacity: 0, y: 14 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97 }}
                 transition={{
                   duration: 0.35,
                   delay: Math.min(idx * 0.03, 0.2),
                   ease: [0.16, 1, 0.3, 1],
                 }}
-                whileHover={{ y: -3 }}
-                className="relative group rounded-xl p-1.5 border border-[#E7DCD6] bg-white overflow-hidden hover:border-[#C7A76C] hover:shadow-md transition-all duration-200"
+                className="relative group"
               >
                 {/* Remove Photo Overlay Controls (Visible Only After Password Unlock) */}
                 {managerToken && (
-                  <div className="absolute top-3.5 right-3.5 z-20 flex items-center gap-1.5">
+                  <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5">
                     {confirmDeleteId === item.id ? (
                       <>
                         <button
@@ -616,7 +611,7 @@ export function GalleryPage() {
                             e.stopPropagation();
                             handleDeletePhoto(item.id);
                           }}
-                          className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#8C3949] rounded shadow-md hover:bg-[#6E2937] cursor-pointer disabled:opacity-60"
+                          className="px-2.5 py-1 text-[11px] font-semibold text-white bg-[#4D1724] shadow-md hover:bg-[#360F19] cursor-pointer disabled:opacity-60"
                         >
                           {deletingId === item.id ? 'Removing...' : 'Confirm Remove'}
                         </button>
@@ -626,7 +621,7 @@ export function GalleryPage() {
                             e.stopPropagation();
                             setConfirmDeleteId(null);
                           }}
-                          className="px-2 py-1 text-[11px] font-medium text-[#241C1B] bg-white border border-[#D9C49C] rounded shadow-md cursor-pointer"
+                          className="px-2 py-1 text-[11px] font-medium text-[#171211] bg-white border border-[#C29E61] shadow-md cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -639,7 +634,7 @@ export function GalleryPage() {
                           setConfirmDeleteId(item.id);
                         }}
                         aria-label={`Remove ${item.title}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#8C3949] bg-white/95 border border-[#E6C5CB] rounded-md shadow-sm hover:bg-[#FDF4F5] cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-medium text-[#4D1724] bg-white/95 border border-[#E6C5CB] shadow-sm hover:bg-[#FDF4F5] cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         <span>Remove</span>
@@ -651,26 +646,28 @@ export function GalleryPage() {
                 <button
                   type="button"
                   onClick={() => setActiveItem(item)}
-                  className="w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#8C3949] rounded-lg"
+                  className="w-full text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#4D1724]"
                 >
-                  <div className="aspect-[4/5] rounded-lg overflow-hidden bg-[#F9F1F2]">
+                  <div className="relative aspect-[4/5] overflow-hidden bg-[#EFE8DF]">
                     <StudioImage
                       src={item.src}
                       alt={item.alt}
-                      className="w-full h-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                      className="w-full h-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.04]"
                       fallbackLabel={item.title}
                     />
                   </div>
-                  <div className="px-3.5 py-3.5">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <h2 className="font-serif text-base font-semibold text-[#241C1B]">
+                  <div className="pt-4 pb-3 border-b border-[#E6DDD1]">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <h2 className="font-serif text-2xl font-medium text-[#171211] group-hover:text-[#4D1724] transition-colors">
                         {item.title}
                       </h2>
-                      <span className="text-[11px] font-medium text-[#B08D57] shrink-0">
+                      <span className="text-[10.5px] uppercase tracking-[0.14em] text-[#9A7840] shrink-0">
                         {item.category}
                       </span>
                     </div>
-                    <p className="text-xs text-[#5F4F4D] leading-relaxed">{item.caption}</p>
+                    <p className="mt-1 text-xs text-[#5C514E] leading-relaxed font-light">
+                      {item.caption}
+                    </p>
                   </div>
                 </button>
               </motion.div>
@@ -678,23 +675,17 @@ export function GalleryPage() {
           </AnimatePresence>
         </motion.div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.4, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-16 text-center"
-        >
-          <p className="text-sm text-[#5F4F4D] mb-4">
-            Planning your wedding look or festive makeover in Godhra?
+        <div className="pt-12 text-center border-t border-[#E6DDD1]">
+          <p className="font-serif text-3xl text-[#171211] mb-5">
+            Planning your wedding look or festive makeover?
           </p>
           <Link
             to="/booking"
-            className="inline-flex items-center px-6 py-3 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors shadow-xs"
+            className="inline-flex items-center px-8 py-3.5 text-[11.5px] font-semibold tracking-[0.16em] uppercase text-[#FBF9F6] bg-[#171211] hover:bg-[#4D1724] transition-colors"
           >
             Book a Consultation
           </Link>
-        </motion.div>
+        </div>
       </section>
 
       {/* Password Unlock Modal for Gallery Manager (Password-Only, No Email/Forgot Link) */}

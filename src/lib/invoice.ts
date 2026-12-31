@@ -496,7 +496,7 @@ export function buildDownloadableInvoiceHtml(inv: InvoiceData): string {
                       <div style="font-size:9px;letter-spacing:0.4px;text-transform:none;color:#F4DCE0;font-weight:400;margin-top:2px;">Payable at Studio</div>
                     </td>
                     <td style="text-align:right;vertical-align:middle;">
-                      <div style="font-family:'Playfair Display',Georgia,serif;font-size:22px;font-weight:700;color:#FFFFFF;font-variant-numeric:tabular-nums;line-height:1.1;">${escapeHtmlText(formatINR(pricing.total))}</div>
+                      <div style="font-family:'Playfair Display',Georgia,serif;font-size:24px;font-weight:700;color:#FFFFFF;font-variant-numeric:tabular-nums;line-height:1.1;">${escapeHtmlText(formatINR(pricing.total))}</div>
                       <div style="font-size:9.5px;color:#F3E5C8;margin-top:2px;">onwards</div>
                     </td>
                   </tr>
@@ -524,11 +524,11 @@ export function buildDownloadableInvoiceHtml(inv: InvoiceData): string {
   <title>${escapeHtmlText(inv.invoiceNumber)} — ${escapeHtmlText(STUDIO.name)}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     @page { size: A4; margin: 10mm; }
     * { box-sizing: border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-    body { margin: 0; padding: 26px 14px; background: #F4ECE4; font-family: 'Poppins', Arial, Helvetica, sans-serif; color: #241C1B; }
+    body { margin: 0; padding: 26px 14px; background: #F4ECE4; font-family: 'DM Sans', Arial, Helvetica, sans-serif; color: #181110; }
     @media print {
       body { padding: 0; background: #FFFFFF; }
       .sheet { box-shadow: none !important; border-radius: 0 !important; border: 1px solid #DFCEBD !important; max-width: none !important; }
@@ -549,7 +549,7 @@ export function buildDownloadableInvoiceHtml(inv: InvoiceData): string {
                 </td>
                 <td style="vertical-align:middle;">
                   <div style="font-size:9.5px;letter-spacing:2.2px;text-transform:uppercase;color:#F3E5C8;font-weight:600;">${inv.isOutstation ? 'Outstation Booking Summary' : 'Official Studio Invoice'}</div>
-                  <div style="font-family:'Playfair Display',Georgia,'Times New Roman',serif;font-size:28px;font-weight:700;letter-spacing:0.2px;line-height:1.15;margin-top:2px;">${escapeHtmlText(STUDIO.name)}</div>
+                  <div style="font-family:'Playfair Display',Georgia,'Times New Roman',serif;font-size:31px;font-weight:700;letter-spacing:0.2px;line-height:1.12;margin-top:2px;">${escapeHtmlText(STUDIO.name)}</div>
                   <div style="font-size:11px;color:#F4DCE0;margin-top:4px;letter-spacing:0.4px;">Hair &bull; Make-Up &bull; Nail Art &bull; Skin Studio &bull; Godhra</div>
                 </td>
               </tr>
@@ -598,7 +598,7 @@ export function buildDownloadableInvoiceHtml(inv: InvoiceData): string {
           <td style="width:50%;vertical-align:top;padding-right:9px;">
             <div style="border:1px solid #EFE5DF;border-top:2.5px solid #C7A76C;border-radius:9px;padding:14px 16px;background:#FFFFFF;height:100%;">
               <div style="font-size:9px;text-transform:uppercase;letter-spacing:1.5px;color:#A68246;font-weight:700;margin-bottom:5px;">Billed To</div>
-              <div style="font-family:'Playfair Display',Georgia,serif;font-size:19px;font-weight:700;color:#241C1B;line-height:1.25;">${escapeHtmlText(inv.customerName)}</div>
+              <div style="font-family:'Playfair Display',Georgia,serif;font-size:21px;font-weight:700;color:#181312;line-height:1.25;">${escapeHtmlText(inv.customerName)}</div>
               ${inv.phone ? `<div style="color:#5F4F4D;font-size:12px;margin-top:5px;">+91 ${escapeHtmlText(inv.phone)}</div>` : ''}
               ${inv.customerEmail ? `<div style="color:#5F4F4D;font-size:11.5px;margin-top:2px;word-break:break-all;">${escapeHtmlText(inv.customerEmail)}</div>` : ''}
             </div>
@@ -647,7 +647,7 @@ export function buildDownloadableInvoiceHtml(inv: InvoiceData): string {
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
           <tr>
             <td style="vertical-align:bottom;font-size:11px;color:#7A6A67;line-height:1.65;">
-              <div style="font-family:'Playfair Display',Georgia,serif;font-weight:700;color:#241C1B;font-size:14px;margin-bottom:2px;">Thank you for choosing ${escapeHtmlText(STUDIO.name)}</div>
+              <div style="font-family:'Playfair Display',Georgia,serif;font-weight:700;color:#181312;font-size:16px;margin-bottom:2px;">Thank you for choosing ${escapeHtmlText(STUDIO.name)}</div>
               <div>Please present Booking ID <strong style="color:#6E2937;font-family:'Courier New',Courier,monospace;">${escapeHtmlText(inv.bookingCode)}</strong> at reception.</div>
               <div style="margin-top:3px;font-size:10.5px;">${escapeHtmlText(STUDIO.timings)} &middot; Instagram: <span style="color:#8C3949;font-weight:500;">${escapeHtmlText(STUDIO.instagramHandle)}</span></div>
             </td>

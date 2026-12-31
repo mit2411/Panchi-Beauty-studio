@@ -2,26 +2,35 @@
 
 @theme {
   --font-serif: "Playfair Display", Georgia, Cambria, serif;
-  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
 
-  --color-ivory: #faf7f2;
-  --color-blush: #f9f1f2;
-  --color-blush-soft: #f5e6e8;
-  --color-rose-border: #e7dcd6;
-  --color-rose-accent: #8c3949;
-  --color-rose-deep: #6e2937;
-  --color-gold: #a68246;
-  --color-gold-soft: #d9c49c;
-  --color-ink: #241c1b;
-  --color-ink-muted: #655553;
+  --color-ivory: #fffcfa;
+  --color-blush: #f4ece5;
+  --color-blush-soft: #ece1d8;
+  --color-rose-border: #e5d9cf;
+  --color-rose-accent: #681e31;
+  --color-rose-deep: #4b1423;
+  --color-gold: #a67c37;
+  --color-gold-soft: #e3d0ad;
+  --color-ink: #181110;
+  --color-ink-muted: #4a3b37;
 }
 
 @layer base {
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    font-size: 16px;
     background-color: var(--color-ivory);
     color: var(--color-ink);
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    line-height: 1.65;
+    overflow-x: hidden;
   }
 
   h1,
@@ -29,7 +38,18 @@
   h3,
   h4 {
     font-family: var(--font-serif);
+    letter-spacing: -0.02em;
     text-wrap: balance;
+  }
+
+  a,
+  button {
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  ::selection {
+    background-color: #ead6be;
+    color: #181110;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -48,6 +68,85 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Panchi Beauty Studio — Architectural Luxury Salon Surfaces
+   Clean luminous alabaster, warm stone-rose, brushed champagne & royal plum.
+   Zero noisy patterns behind text for surgical readability & timeless elegance.
+   ========================================================================== */
+
+.salon-hero-glow {
+  background-color: #fffcfa;
+  background-image:
+    radial-gradient(ellipse 52% 65% at 96% 12%, rgba(232, 204, 164, 0.34), transparent 62%),
+    radial-gradient(ellipse 46% 58% at 0% 88%, rgba(236, 210, 196, 0.30), transparent 62%);
+}
+
+.salon-bg-lattice {
+  background-color: #f8f3ee;
+  background-image:
+    radial-gradient(ellipse 60% 50% at 100% 0%, rgba(235, 213, 184, 0.22), transparent 65%);
+}
+
+.salon-bg-rose {
+  background-color: #f3eae3;
+  background-image:
+    radial-gradient(ellipse 58% 60% at 8% 12%, rgba(255, 252, 248, 0.72), transparent 62%);
+}
+
+.salon-bg-champagne {
+  background-color: #f7f0e7;
+  background-image:
+    radial-gradient(ellipse 60% 55% at 90% 10%, rgba(255, 253, 250, 0.78), transparent 62%);
+}
+
+.salon-bg-plum {
+  background-color: #4d1524;
+  background-image:
+    radial-gradient(ellipse 60% 80% at 8% 0%, rgba(196, 150, 74, 0.22), transparent 58%),
+    radial-gradient(ellipse 54% 70% at 95% 100%, rgba(138, 42, 68, 0.36), transparent 60%);
+}
+
+.salon-bg-silk {
+  background-color: #fbf8f5;
+}
+
+.salon-atelier-card {
+  background-color: #ffffff;
+  box-shadow: 0 12px 34px -22px rgba(24, 17, 16, 0.14);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.24s ease;
+}
+
+.salon-atelier-card:hover {
+  box-shadow: 0 22px 46px -22px rgba(77, 21, 36, 0.2);
+}
+
+@keyframes salon-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.salon-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: salon-marquee 34s linear infinite;
+}
+
+.salon-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .salon-marquee-track {
+    animation: none;
+  }
 }
 
 @media print {
