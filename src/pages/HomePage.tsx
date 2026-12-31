@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Award,
+  ChevronDown,
   Crown,
   Instagram,
   Mail,
@@ -86,8 +87,37 @@ const WHY_CHOOSE_US = [
   },
 ];
 
+const HOME_FAQS = [
+  {
+    question: 'Where is Panchi Beauty Studio located in Godhra?',
+    answer:
+      'Panchi Beauty Studio is located at 1 423 1, Shala Pol, Kachhiyawad, Godhra-389001, Gujarat. Call +91 8511284869 for directions or quick appointments.',
+  },
+  {
+    question: 'What are the opening hours of Panchi Beauty Studio?',
+    answer:
+      'The studio is open daily from 10:00 AM to 8:00 PM, Monday through Sunday, with convenient 30-minute online booking slots.',
+  },
+  {
+    question: 'How can I book an appointment online?',
+    answer:
+      'Open the Booking page, select one or more services from our 100-service menu, choose your preferred date and time slot, and submit to receive your Booking ID pass and invoice instantly.',
+  },
+  {
+    question: 'Does Panchi Beauty Studio provide outstation wedding makeup from Godhra?',
+    answer:
+      'Yes. Our makeup team travels from Godhra to destination wedding venues across Panchmahal and Gujarat. Choose the Long-Distance Marriage Makeup tab on our Booking page to share your venue details.',
+  },
+  {
+    question: 'What beauty, hair, and makeup services are available with prices?',
+    answer:
+      'We offer 100 services across Makeup (from ₹1,600), Facials & Skin Care (from ₹350), Hair Services including L’Oreal colour & Keratin (from ₹200), Nails & Extensions, Manicure & Pedicure (from ₹220), Waxing, Bleach/D-Tan, and Men’s Grooming (from ₹100).',
+  },
+];
+
 export function HomePage() {
   const [recentReviews, setRecentReviews] = useState<ReviewRecord[]>([]);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -589,6 +619,52 @@ export function HomePage() {
               </div>
             )}
           </div>
+        </div>
+      </section>
+
+      {/* 6.5 Frequently Asked Questions (matches FAQPage structured data) */}
+      <section className="max-w-5xl mx-auto px-5 sm:px-8 pt-20 lg:pt-24">
+        <div className="text-center max-w-2xl mx-auto mb-10">
+          <div className="inline-flex items-center gap-2.5 mb-2">
+            <span className="w-6 h-px bg-[#B08D57]" aria-hidden="true" />
+            <p className="text-xs font-medium tracking-[0.16em] uppercase text-[#A68246]">
+              Quick Answers
+            </p>
+            <span className="w-6 h-px bg-[#B08D57]" aria-hidden="true" />
+          </div>
+          <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-[#241C1B]">
+            Frequently Asked Questions
+          </h2>
+        </div>
+
+        <div className="bg-white border border-[#E5D5C5] rounded-2xl divide-y divide-[#EFE5DF] overflow-hidden shadow-2xs">
+          {HOME_FAQS.map((faq, idx) => {
+            const isOpen = openFaqIndex === idx;
+            return (
+              <div key={faq.question}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                  className="w-full px-6 py-4.5 flex items-center justify-between gap-4 text-left hover:bg-[#FDFBF8] transition-colors cursor-pointer"
+                >
+                  <span className="font-medium text-sm sm:text-[15px] text-[#241C1B]">
+                    {faq.question}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 text-[#A68246] transition-transform duration-200 ${
+                      isOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-6 pb-5 text-sm text-[#5F4F4D] leading-relaxed">
+                    {faq.answer}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </section>
 

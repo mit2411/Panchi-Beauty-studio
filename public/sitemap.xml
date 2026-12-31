@@ -1,10 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
   <url>
     <loc>https://panchibeautystudio.vercel.app/</loc>
     <lastmod>2026-12-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://panchibeautystudio.vercel.app/assets/aistudio/2_fa0f4784.webp</image:loc>
+      <image:title>Panchi Beauty Studio Storefront in Shala Pol, Godhra</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://panchibeautystudio.vercel.app/assets/aistudio/123_b55fc1ce.jpeg</image:loc>
+      <image:title>Panchi Beauty Studio Logo</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://panchibeautystudio.vercel.app/services</loc>
@@ -23,6 +34,14 @@
     <lastmod>2026-12-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+    <image:image>
+      <image:loc>https://panchibeautystudio.vercel.app/assets/aistudio/1_c731a403.webp</image:loc>
+      <image:title>Royal Makeup Look at Panchi Beauty Studio Godhra</image:title>
+    </image:image>
+    <image:image>
+      <image:loc>https://panchibeautystudio.vercel.app/assets/aistudio/10_62fcca8a.webp</image:loc>
+      <image:title>Gujarati Patola Draping at Panchi Beauty Studio Godhra</image:title>
+    </image:image>
   </url>
   <url>
     <loc>https://panchibeautystudio.vercel.app/reviews</loc>
