@@ -1,0 +1,402 @@
+import { GoogleGenAI } from '@google/genai';
+
+interface ApiRequest {
+  method?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+}
+
+interface ApiResponse {
+  status: (code: number) => ApiResponse;
+  json: (payload: unknown) => void;
+}
+
+interface HistoryItem {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+interface CompactService {
+  id: string;
+  name: string;
+  category: string;
+  price: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  description?: string;
+}
+
+type ActionKey =
+  | 'booking'
+  | 'outstation'
+  | 'services'
+  | 'gallery'
+  | 'reviews'
+  | 'my_bookings'
+  | 'about'
+  | 'whatsapp'
+  | 'call'
+  | 'maps'
+  | 'youtube'
+  | 'facebook'
+  | 'instagram';
+
+const ALLOWED_ACTIONS = new Set<ActionKey>([
+  'booking',
+  'outstation',
+  'services',
+  'gallery',
+  'reviews',
+  'my_bookings',
+  'about',
+  'whatsapp',
+  'call',
+  'maps',
+  'youtube',
+  'facebook',
+  'instagram',
+]);
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  auto: 'Auto-detect (reply in the exact same language, script, and style as the user message)',
+  en: 'English',
+  hi: 'Hindi (Devanagari script — हिन्दी)',
+  hinglish: 'Hinglish (Hindi written in English/Roman letters, friendly Indian tone)',
+  gu: 'Gujarati (Gujarati script — ગુજરાતી)',
+  gujlish: 'Gujlish (Gujarati written in English/Roman letters, warm friendly tone)',
+  mr: 'Marathi (Devanagari script — मराठी)',
+  pa: 'Punjabi (Gurmukhi script — ਪੰਜਾਬੀ)',
+  ta: 'Tamil (தமிழ்)',
+  te: 'Telugu (తెలుగు)',
+  bn: 'Bengali (বাংলা)',
+  ur: 'Urdu (اردو)',
+};
+
+const STUDIO_FACTS = `
+Studio Name: Panchi Beauty Studio
+Location / Address: Panchi Beauty Studio, 1 423 1, Shala Pol, Kachhiyawad, Godhra, Godhra-389001, Gujarat
+Timings: Open Daily (including Sundays), 10:00 AM to 8:00 PM IST
+Phone / WhatsApp: +91 8511284869
+Official Email: panchibridalstudio@gmail.com
+Google Rating: 4.3 stars
+Social Media:
+- Instagram: @yogu_makeup__artist
+- YouTube: @panchybeautystudiogodhra5800
+- Facebook: Panchi Beauty Studio official page
+
+Booking & Policy Facts:
+- Booking online takes under 1 minute: Sign in with email, pick "Studio Visit (Godhra)" or "Long-Distance Marriage Makeup", choose services, date & 30-minute time slot (10:00 AM – 8:00 PM), and submit.
+- Strict single-email notification flow: When a customer submits a booking, ONLY the Studio Owner receives 1 alert email. Once the Studio Owner reviews and ticks Confirm, ONLY the Customer receives 1 confirmation email with Booking ID and Invoice number.
+- Customers can view, download A4 luxury PDF invoices, and cancel pending/confirmed bookings in "My Bookings" (/my-bookings). To shift/reschedule a time slot, call or WhatsApp +91 8511284869.
+- Long-Distance / Outstation wedding bookings: Our team travels across Gujarat (Halol, Dahod, Lunawada, Vadodara, Ahmedabad, Panchmahal & nearby towns). CRITICAL RULE: NEVER invent, quote, or estimate any online rupee price for Outstation/Long-Distance bookings — always explain that outstation charges are customized on call/WhatsApp based on venue, dates, and team requirements.
+- Studio owner / admin / database portals live quietly in the bottom footer — never share or guess private passwords.
+- Terminology rule: Prefer words like "wedding", "marriage", "party", or "studio" instead of the word "bridal" (except when mentioning the exact email address panchibridalstudio@gmail.com).
+`.trim();
+
+function parseBody(req: ApiRequest): Record<string, unknown> | null {
+  if (typeof req.body === 'string') {
+    try {
+      const parsed = JSON.parse(req.body);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+      return null;
+    }
+  }
+  if (req.body && typeof req.body === 'object') {
+    return req.body as Record<string, unknown>;
+  }
+  return {};
+}
+
+function sanitizeServices(raw: unknown): CompactService[] {
+  if (!Array.isArray(raw)) return [];
+  const list: CompactService[] = [];
+  for (const item of raw.slice(0, 160)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const id = String(obj.id ?? '').trim().slice(0, 80);
+    const name = String(obj.name ?? '').trim().slice(0, 120);
+    const category = String(obj.category ?? '').trim().slice(0, 80);
+    const price = Number(obj.price ?? 0);
+    if (!id || !name || !Number.isFinite(price)) continue;
+    const originalPrice = Number(obj.originalPrice ?? 0);
+    const discountPercent = Number(obj.discountPercent ?? 0);
+    const description = String(obj.description ?? '').trim().slice(0, 140);
+    list.push({
+      id,
+      name,
+      category,
+      price: Math.max(0, Math.round(price)),
+      ...(Number.isFinite(originalPrice) && originalPrice > price
+        ? { originalPrice: Math.round(originalPrice) }
+        : {}),
+      ...(Number.isFinite(discountPercent) && discountPercent > 0
+        ? { discountPercent: Math.round(discountPercent) }
+        : {}),
+      ...(description ? { description } : {}),
+    });
+  }
+  return list;
+}
+
+function sanitizeHistory(raw: unknown): HistoryItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: HistoryItem[] = [];
+  for (const item of raw.slice(-10)) {
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const role = obj.role === 'assistant' ? 'assistant' : obj.role === 'user' ? 'user' : null;
+    const text = String(obj.text ?? '').trim().slice(0, 1200);
+    if (!role || !text) continue;
+    out.push({ role, text });
+  }
+  return out;
+}
+
+function buildCatalogSummary(services: CompactService[]): string {
+  if (services.length === 0) return 'No live service menu provided.';
+  const discounted = services.filter((s) => (s.discountPercent ?? 0) > 0);
+  const lines = services.map((s) => {
+    const offer =
+      (s.discountPercent ?? 0) > 0 && s.originalPrice
+        ? ` [OFFER: ${s.discountPercent}% OFF, was ₹${s.originalPrice}]`
+        : (s.discountPercent ?? 0) > 0
+          ? ` [OFFER: ${s.discountPercent}% OFF]`
+          : '';
+    return `- id="${s.id}" | ${s.category} | ${s.name} | ₹${s.price} onwards${offer}`;
+  });
+  return `Active Live Offers Count: ${discounted.length}\nTotal Services: ${services.length}\n${lines.join('\n')}`;
+}
+
+export default async function handler(req: ApiRequest, res: ApiResponse) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) {
+    return res.status(503).json({
+      error:
+        'AI assistant is not configured on this server yet. Please ask the studio owner to check the Gemini API key in Settings > Secrets or Vercel Environment Variables.',
+    });
+  }
+
+  const body = parseBody(req);
+  if (!body) {
+    return res.status(400).json({ error: 'Invalid JSON request body.' });
+  }
+
+  const message = String(body.message || '').trim().slice(0, 1200);
+  if (!message) {
+    return res.status(400).json({ error: 'Please type a question first.' });
+  }
+
+  const languageKey = String(body.language || 'auto').trim().toLowerCase();
+  const languageDirective =
+    LANGUAGE_LABELS[languageKey] || LANGUAGE_LABELS.auto;
+
+  const history = sanitizeHistory(body.history);
+  const services = sanitizeServices(body.services);
+  const validServiceIds = new Set(services.map((s) => s.id));
+
+  const userEmail = String(body.userEmail || '').trim().slice(0, 160);
+  const userName = String(body.userName || '').trim().slice(0, 100);
+  const hasUserEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(userEmail);
+
+  const istNowLabel = (() => {
+    try {
+      const now = new Date();
+      const timeStr = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        weekday: 'short',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(now);
+      const parts = new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }).formatToParts(now);
+      const hour = Number(parts.find((p) => p.type === 'hour')?.value ?? '12');
+      const minute = Number(parts.find((p) => p.type === 'minute')?.value ?? '0');
+      const total = hour * 60 + minute;
+      const openState = total >= 10 * 60 && total < 20 * 60 ? 'OPEN NOW' : 'CLOSED RIGHT NOW (opens 10:00 AM IST)';
+      return `${timeStr} IST (${openState})`;
+    } catch {
+      return 'Open Daily 10:00 AM – 8:00 PM IST';
+    }
+  })();
+
+  const authSummary = hasUserEmail
+    ? `Logged-in Customer: ${userName ? `${userName} ` : ''}(${userEmail}). If they ask which email they are logged in with, tell them clearly: ${userEmail}.`
+    : 'Logged-in Customer: Currently NOT signed in (guest). If they ask which email they are logged in with, politely tell them they are not signed in right now and suggest tapping Sign In.';
+
+  const systemInstruction = `
+You are the warm, knowledgeable, luxury studio concierge AI for Panchi Beauty Studio in Godhra, Gujarat.
+
+MULTILINGUAL & STYLE RULES (VERY IMPORTANT):
+- Preferred Language Mode: ${languageDirective}
+- You understand EVERY world language and script fluently: English, Hindi (हिन्दी), Hinglish (Roman Hindi), Gujarati (ગુજરાતી), Gujlish (Roman Gujarati), Marathi, Punjabi, Tamil, Telugu, Bengali, Urdu, Arabic, French, Spanish, etc.
+- If Preferred Language Mode is "Auto-detect", ALWAYS reply in the EXACT same language, script, and tone the user wrote in (unless they explicitly ask you to reply in a different language, e.g., "reply in Gujarati" or "english me batao").
+- Adapt your answer format to whatever the user wants: short & direct if they ask quickly, detailed step-by-step if they ask to explain, bullet points or comparisons if they ask for recommendations, skincare/hair/makeup preparation tips, combo suggestions, etc.
+- Be accurate, helpful, warm, and natural — never robotic, never dump huge walls of text when a clear concise answer works better.
+
+CURRENT LIVE CONTEXT:
+- Current Time: ${istNowLabel}
+- ${authSummary}
+
+${STUDIO_FACTS}
+
+LIVE STUDIO SERVICE MENU & OFFERS:
+${buildCatalogSummary(services)}
+
+OUTPUT CONTRACT:
+Return strict JSON matching the provided schema:
+- "reply": Your full answer in the target language/script. Use simple line breaks and "•" bullets when helpful. Do not wrap in markdown code fences.
+- "matchedServiceIds": Up to 4 exact "id" strings from the Live Studio Service Menu above ONLY when directly relevant to the user's question (e.g., prices, offers, recommendations). Otherwise return [].
+- "suggestedActions": Up to 3 action keys strictly from: booking, outstation, services, gallery, reviews, my_bookings, about, whatsapp, call, maps, youtube, facebook, instagram.
+- "followUps": 2 to 3 short, natural follow-up question chips (max 5 words each) written in the EXACT same language/script as "reply".
+`.trim();
+
+  const transcriptParts: Array<{
+    type: 'user_input' | 'model_output';
+    content: Array<{ type: 'text'; text: string }>;
+  }> = [];
+
+  for (const h of history) {
+    transcriptParts.push({
+      type: h.role === 'user' ? 'user_input' : 'model_output',
+      content: [{ type: 'text', text: h.text }],
+    });
+  }
+
+  transcriptParts.push({
+    type: 'user_input',
+    content: [{ type: 'text', text: message }],
+  });
+
+  try {
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: transcriptParts,
+      system_instruction: systemInstruction,
+      generation_config: {
+        thinking_level: 'low',
+      },
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            reply: { type: 'string' },
+            matchedServiceIds: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+            suggestedActions: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+            followUps: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          required: ['reply', 'matchedServiceIds', 'suggestedActions', 'followUps'],
+        },
+      },
+      store: false,
+    });
+
+    const rawText = (interaction.output_text || '').trim();
+    if (!rawText) {
+      return res.status(502).json({
+        error: 'The AI assistant returned an empty response. Please try asking again.',
+      });
+    }
+
+    let parsed: {
+      reply?: unknown;
+      matchedServiceIds?: unknown;
+      suggestedActions?: unknown;
+      followUps?: unknown;
+    } = {};
+
+    try {
+      parsed = JSON.parse(rawText) as typeof parsed;
+    } catch {
+      // If model output plain text instead of JSON, still return the clean answer
+      return res.status(200).json({
+        reply: rawText,
+        matchedServiceIds: [],
+        suggestedActions: [],
+        followUps: [],
+      });
+    }
+
+    const reply = String(parsed.reply || '').trim();
+    if (!reply) {
+      return res.status(502).json({
+        error: 'Unable to read AI reply. Please try asking again.',
+      });
+    }
+
+    const matchedServiceIds = Array.isArray(parsed.matchedServiceIds)
+      ? Array.from(
+          new Set(
+            parsed.matchedServiceIds
+              .map((x) => String(x || '').trim())
+              .filter((id) => validServiceIds.has(id))
+          )
+        ).slice(0, 4)
+      : [];
+
+    const suggestedActions = Array.isArray(parsed.suggestedActions)
+      ? Array.from(
+          new Set(
+            parsed.suggestedActions
+              .map((x) => String(x || '').trim().toLowerCase() as ActionKey)
+              .filter((k) => ALLOWED_ACTIONS.has(k))
+          )
+        ).slice(0, 3)
+      : [];
+
+    const followUps = Array.isArray(parsed.followUps)
+      ? parsed.followUps
+          .map((x) => String(x || '').trim())
+          .filter((t) => t.length > 0 && t.length <= 60)
+          .slice(0, 3)
+      : [];
+
+    return res.status(200).json({
+      reply,
+      matchedServiceIds,
+      suggestedActions,
+      followUps,
+    });
+  } catch (err) {
+    const errMsg = err instanceof Error ? err.message : 'AI service error';
+    const lower = errMsg.toLowerCase();
+    if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
+      return res.status(429).json({
+        error: 'AI assistant is busy right now (rate limit reached). Please try again in a moment.',
+      });
+    }
+    if (lower.includes('403') || lower.includes('api_key_invalid') || lower.includes('permission_denied')) {
+      return res.status(502).json({
+        error: 'AI service key could not be verified. Please check GEMINI_API_KEY in Settings > Secrets.',
+      });
+    }
+    return res.status(502).json({
+      error: `Unable to get AI reply right now: ${errMsg.slice(0, 140)}`,
+    });
+  }
+}

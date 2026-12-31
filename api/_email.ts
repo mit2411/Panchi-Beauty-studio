@@ -30,6 +30,8 @@ export interface SendStudioEmailParams {
   stage?: 'received' | 'owner_confirmed';
 }
 
+const EMAIL_ADDRESS_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export async function dispatchBookingEmail(params: SendStudioEmailParams): Promise<{
   sent: boolean;
   configured?: boolean;
@@ -68,34 +70,186 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
       : escapeHtml(serviceName);
   const formattedPrice = `₹${Math.max(0, Number(servicePrice || 0)).toLocaleString('en-IN')} onwards`;
 
-  const subject = isOwnerConfirmedEmail
-    ? isOutstationBooking
-      ? `Confirmed ✓ Outstation Marriage Booking (${bookingCode}) — ${STUDIO_NAME}`
-      : `Booking Confirmed ✓ (${bookingCode}) — ${STUDIO_NAME}`
-    : isOutstationBooking
-      ? `Outstation Marriage Request Received (${bookingCode}) — ${STUDIO_NAME}`
-      : `Booking Request Received (${bookingCode}) — ${STUDIO_NAME}`;
+  const cleanCustomerEmail = (targetEmail || '').trim();
+  const cleanOwnerEmail = (ownerEmail || STUDIO_EMAIL).trim();
+  const safeTelHref = `tel:+91${phone.replace(/[^0-9]/g, '')}`;
 
-  const introLineText = isOwnerConfirmedEmail
-    ? `Great news! The Studio Owner has ticked Confirm on your appointment in ${STUDIO_NAME}. Your Booking ID is now Confirmed ✓.`
-    : `Thank you for booking with ${STUDIO_NAME}! Your booking request has been saved with Booking ID ${bookingCode}. Once the Studio Owner ticks Confirm, your status will switch to Confirmed ✓.`;
+  // ---------------------------------------------------------------------------
+  // 1) STAGE: 'received' -> SEND ONE EMAIL TO THE STUDIO OWNER ONLY (NO CUSTOMER EMAIL)
+  // ---------------------------------------------------------------------------
+  if (!isOwnerConfirmedEmail) {
+    if (!EMAIL_ADDRESS_RE.test(cleanOwnerEmail)) {
+      return {
+        sent: false,
+        error: 'Studio owner email address is not configured properly.',
+      };
+    }
 
-  const textBody = [
+    const ownerSubject = isOutstationBooking
+      ? `New Outstation Marriage Booking (${bookingCode}) — ${customerName}`
+      : `New Booking Alert (${bookingCode}) — ${customerName}`;
+
+    const ownerTextBody = [
+      `New Appointment Request — ${STUDIO_NAME}`,
+      ``,
+      `A customer has just submitted a booking request. Please review and tick Confirm in the Database Portal.`,
+      `Note: The customer has NOT been emailed yet. They will receive their confirmation email only after you tick Confirm.`,
+      ``,
+      `Invoice No.: ${invoiceNumber}`,
+      `Booking ID: ${bookingCode}`,
+      `Customer Name: ${customerName}`,
+      `Phone: ${phone}`,
+      cleanCustomerEmail ? `Customer Email: ${cleanCustomerEmail}` : '',
+      `Service${serviceList.length > 1 ? 's' : ''}: ${serviceDisplayText}`,
+      isOutstationBooking ? `Pricing: Outstation — Custom Quote` : `Estimated Price: ${formattedPrice}`,
+      `Requested Date: ${bookingDate}`,
+      `Time Slot: ${timeSlot}`,
+      notes ? `Notes: ${notes}` : '',
+      ``,
+      `Review & Confirm Booking: https://panchibeautystudio.vercel.app/database`,
+      `Reference ID: ${bookingId}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const ownerBodyHtml = `
+      <div style="text-align:center;margin-bottom:20px;">
+        <span style="display:inline-block;padding:5px 14px;border-radius:999px;background-color:#FBF6EA;color:#875F1E;border:1px solid #E5D0A3;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">
+          ${isOutstationBooking ? 'New Outstation Request · Owner Only' : 'New Booking Alert · Owner Only'}
+        </span>
+        <h2 style="margin:14px 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#241C1B;">
+          New Appointment Request Received
+        </h2>
+        <p style="margin:0;font-size:14px;line-height:1.65;color:#5F4F4D;">
+          <strong style="color:#241C1B;">${escapeHtml(customerName)}</strong> just submitted a booking request on your website. Review the details below and tick <strong style="color:#4D1524;">Confirm</strong> inside the Database Portal.
+        </p>
+      </div>
+
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F8F3EE;border:1.5px solid #D9C49C;border-radius:10px;margin:0 0 18px;">
+        <tr>
+          <td style="padding:18px 20px;">
+            <p style="margin:0 0 12px;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#4D1524;font-weight:700;text-align:center;">
+              Customer &amp; Booking Summary
+            </p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:13px;">
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Booking ID</td>
+                <td style="padding:7px 0;text-align:right;font-weight:700;color:#4D1524;font-family:'Courier New',Courier,monospace;font-size:15px;letter-spacing:1px;border-bottom:1px solid #E9DDD3;">${escapeHtml(bookingCode)}</td>
+              </tr>
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Invoice No.</td>
+                <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;font-family:'Courier New',Courier,monospace;font-size:12px;border-bottom:1px solid #E9DDD3;">${escapeHtml(invoiceNumber)}</td>
+              </tr>
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Customer</td>
+                <td style="padding:7px 0;text-align:right;font-weight:700;color:#241C1B;border-bottom:1px solid #E9DDD3;">${escapeHtml(customerName)}</td>
+              </tr>
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Phone</td>
+                <td style="padding:7px 0;text-align:right;font-weight:600;border-bottom:1px solid #E9DDD3;">
+                  <a href="${escapeHtml(safeTelHref)}" style="color:#4D1524;text-decoration:none;">${escapeHtml(phone)}</a>
+                </td>
+              </tr>
+              ${
+                cleanCustomerEmail
+                  ? `<tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Customer Email</td>
+                <td style="padding:7px 0;text-align:right;color:#241C1B;border-bottom:1px solid #E9DDD3;">${escapeHtml(cleanCustomerEmail)}</td>
+              </tr>`
+                  : ''
+              }
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;vertical-align:top;border-bottom:1px solid #E9DDD3;">Service${serviceList.length > 1 ? `s (${serviceList.length})` : ''}</td>
+                <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;line-height:1.5;border-bottom:1px solid #E9DDD3;">${serviceDisplayHtml}</td>
+              </tr>
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Estimate</td>
+                <td style="padding:7px 0;text-align:right;font-weight:700;color:#241C1B;border-bottom:1px solid #E9DDD3;">${isOutstationBooking ? 'Custom Quote (Outstation)' : escapeHtml(formattedPrice)}</td>
+              </tr>
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Requested Date</td>
+                <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #E9DDD3;">${escapeHtml(bookingDate)}</td>
+              </tr>
+              <tr>
+                <td style="padding:7px 0;color:#5F4F4D;">Time Slot</td>
+                <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;">${escapeHtml(timeSlot)}</td>
+              </tr>
+            </table>
+            ${
+              notes
+                ? `<div style="margin:12px 0 0;padding-top:12px;border-top:1px solid #E5D5C5;font-size:12px;color:#5F4F4D;line-height:1.6;"><strong style="color:#241C1B;">${isOutstationBooking ? 'Outstation Marriage &amp; Venue Details:' : 'Customer Notes:'}</strong><br/>${escapeHtml(notes).replace(/\r?\n/g, '<br/>')}</div>`
+                : ''
+            }
+          </td>
+        </tr>
+      </table>
+
+      <div style="background-color:#F3EAE3;border-radius:8px;padding:12px 14px;margin:0 0 20px;text-align:center;font-size:12px;color:#4D1524;line-height:1.5;">
+        The customer has <strong>not</strong> received any email yet. They will get their confirmation email automatically once you tick <strong>Confirm</strong>.
+      </div>
+
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 14px;">
+        <tr>
+          <td align="center" style="background-color:#4D1524;border-radius:8px;">
+            <a
+              href="https://panchibeautystudio.vercel.app/database"
+              style="display:inline-block;padding:12px 26px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.3px;"
+            >
+              Open Database Portal &amp; Confirm
+            </a>
+          </td>
+        </tr>
+      </table>
+      <p style="margin:0;text-align:center;font-size:11px;color:#8C7A77;">Reference ID: ${escapeHtml(bookingId)}</p>
+    `;
+
+    const ownerHtmlBody = wrapStudioEmailLayout({
+      title: ownerSubject,
+      preheader: `New booking request ${bookingCode} from ${customerName} (${bookingDate} · ${timeSlot})`,
+      contentHtml: ownerBodyHtml,
+    });
+
+    return sendEmailMessage({
+      to: cleanOwnerEmail,
+      subject: ownerSubject,
+      text: ownerTextBody,
+      html: ownerHtmlBody,
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2) STAGE: 'owner_confirmed' -> SEND ONE EMAIL TO THE CUSTOMER ONLY (NO OWNER BCC)
+  // ---------------------------------------------------------------------------
+  if (!EMAIL_ADDRESS_RE.test(cleanCustomerEmail)) {
+    return {
+      sent: false,
+      error: 'Customer email address is missing or invalid.',
+    };
+  }
+
+  const customerSubject = isOutstationBooking
+    ? `Confirmed ✓ Outstation Marriage Booking (${bookingCode}) — ${STUDIO_NAME}`
+    : `Booking Confirmed ✓ (${bookingCode}) — ${STUDIO_NAME}`;
+
+  const customerTextBody = [
     `Hello ${customerName},`,
     ``,
-    introLineText,
+    `Great news! Your appointment at ${STUDIO_NAME} has been verified and confirmed by the Studio Owner.`,
     ``,
     `Invoice No.: ${invoiceNumber}`,
     `Booking ID: ${bookingCode}`,
     `Service${serviceList.length > 1 ? 's' : ''}: ${serviceDisplayText}`,
-    isOutstationBooking ? '' : `Starting Price: ${formattedPrice}`,
+    isOutstationBooking ? '' : `Estimated Price: ${formattedPrice}`,
     `Date & Time: ${bookingDate} at ${timeSlot}`,
     `Phone: ${phone}`,
     notes ? `Notes: ${notes}` : '',
     ``,
-    `Please show Booking ID ${bookingCode} (or your login ID) at our studio reception when you visit.`,
+    `Please show Booking ID ${bookingCode} at our studio reception when you visit (or keep this confirmation handy for your venue schedule).`,
+    ``,
+    `View My Bookings & Invoice: https://panchibeautystudio.vercel.app/my-bookings`,
     ``,
     `Studio Address: ${STUDIO_ADDRESS}`,
+    `Open Daily: 10:00 AM – 8:00 PM`,
     `Contact: ${STUDIO_PHONE} | ${STUDIO_EMAIL}`,
     ``,
     `Warm regards,`,
@@ -104,69 +258,57 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
     .filter(Boolean)
     .join('\n');
 
-  const emailHeaderTag = isOwnerConfirmedEmail
-    ? 'Owner Verified & Confirmed ✓'
-    : 'Booking Request Received';
-
-  const introHtml = isOwnerConfirmedEmail
-    ? 'Great news! The Studio Owner has ticked <strong>Confirm ✓</strong> on your appointment. Please keep your Booking ID handy for quick reception check-in at our studio.'
-    : 'Your appointment request has been saved in our system. Once the Studio Owner ticks <strong>Confirm</strong>, your booking status will switch to <strong>Confirmed ✓</strong>.';
-
-  const statusBadgeBg = isOwnerConfirmedEmail ? '#EBF5EE' : '#F9F1F2';
-  const statusBadgeColor = isOwnerConfirmedEmail ? '#2F6843' : '#8C3949';
-  const statusBadgeBorder = isOwnerConfirmedEmail ? '#C2E0CC' : '#E5C5CC';
-
-  const bookingBodyHtml = `
+  const customerBodyHtml = `
     <div style="text-align:center;margin-bottom:20px;">
-      <span style="display:inline-block;padding:5px 14px;border-radius:999px;background-color:${statusBadgeBg};color:${statusBadgeColor};border:1px solid ${statusBadgeBorder};font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">
-        ${escapeHtml(emailHeaderTag)}
+      <span style="display:inline-block;padding:5px 14px;border-radius:999px;background-color:#EBF5EE;color:#245E39;border:1px solid #B7DEC4;font-size:11px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;">
+        Owner Verified &amp; Confirmed ✓
       </span>
       <h2 style="margin:14px 0 8px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;color:#241C1B;">
-        ${isOwnerConfirmedEmail ? 'Your Appointment Is Confirmed' : 'Appointment Request Received'}
+        Your Appointment Is Confirmed
       </h2>
       <p style="margin:0;font-size:14px;line-height:1.65;color:#5F4F4D;">
-        Hello <strong style="color:#241C1B;">${escapeHtml(customerName)}</strong> — ${introHtml}
+        Hello <strong style="color:#241C1B;">${escapeHtml(customerName)}</strong> — great news! The Studio Owner has confirmed your appointment at <strong style="color:#241C1B;">${escapeHtml(STUDIO_NAME)}</strong>. Please keep your Booking ID handy for quick reception check-in.
       </p>
     </div>
 
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F9F1F2;border:1.5px dashed #C7A76C;border-radius:10px;margin:0 0 22px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#F8F3EE;border:1.5px dashed #A67C37;border-radius:10px;margin:0 0 22px;">
       <tr>
         <td style="padding:18px 20px;">
-          <p style="margin:0 0 12px;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#8C3949;font-weight:700;text-align:center;">
-            Appointment Details
+          <p style="margin:0 0 12px;font-size:11px;text-transform:uppercase;letter-spacing:1.4px;color:#4D1524;font-weight:700;text-align:center;">
+            Confirmed Appointment Details
           </p>
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;font-size:13px;">
             <tr>
-              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Invoice No.</td>
-              <td style="padding:6px 0;text-align:right;font-weight:700;color:#241C1B;font-family:'Courier New',Courier,monospace;font-size:13px;border-bottom:1px solid #EFE3E5;">${escapeHtml(invoiceNumber)}</td>
+              <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Invoice No.</td>
+              <td style="padding:7px 0;text-align:right;font-weight:700;color:#241C1B;font-family:'Courier New',Courier,monospace;font-size:13px;border-bottom:1px solid #E9DDD3;">${escapeHtml(invoiceNumber)}</td>
             </tr>
             <tr>
-              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Booking ID</td>
-              <td style="padding:6px 0;text-align:right;font-weight:700;color:#6E2937;font-family:'Courier New',Courier,monospace;font-size:15px;letter-spacing:1px;border-bottom:1px solid #EFE3E5;">${escapeHtml(bookingCode)}</td>
+              <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Booking ID</td>
+              <td style="padding:7px 0;text-align:right;font-weight:700;color:#4D1524;font-family:'Courier New',Courier,monospace;font-size:15px;letter-spacing:1px;border-bottom:1px solid #E9DDD3;">${escapeHtml(bookingCode)}</td>
             </tr>
             <tr>
-              <td style="padding:6px 0;color:#5F4F4D;vertical-align:top;border-bottom:1px solid #EFE3E5;">Service${serviceList.length > 1 ? `s (${serviceList.length})` : ''}</td>
-              <td style="padding:6px 0;text-align:right;font-weight:600;color:#241C1B;line-height:1.5;border-bottom:1px solid #EFE3E5;">${serviceDisplayHtml}</td>
+              <td style="padding:7px 0;color:#5F4F4D;vertical-align:top;border-bottom:1px solid #E9DDD3;">Service${serviceList.length > 1 ? `s (${serviceList.length})` : ''}</td>
+              <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;line-height:1.5;border-bottom:1px solid #E9DDD3;">${serviceDisplayHtml}</td>
             </tr>
             ${
               isOutstationBooking
                 ? ''
                 : `<tr>
-              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Estimated Price</td>
-              <td style="padding:6px 0;text-align:right;font-weight:700;color:#241C1B;border-bottom:1px solid #EFE3E5;">${escapeHtml(formattedPrice)}</td>
+              <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Estimated Price</td>
+              <td style="padding:7px 0;text-align:right;font-weight:700;color:#241C1B;border-bottom:1px solid #E9DDD3;">${escapeHtml(formattedPrice)}</td>
             </tr>`
             }
             <tr>
-              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Date</td>
-              <td style="padding:6px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #EFE3E5;">${escapeHtml(bookingDate)}</td>
+              <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Date</td>
+              <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #E9DDD3;">${escapeHtml(bookingDate)}</td>
             </tr>
             <tr>
-              <td style="padding:6px 0;color:#5F4F4D;border-bottom:1px solid #EFE3E5;">Time Slot</td>
-              <td style="padding:6px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #EFE3E5;">${escapeHtml(timeSlot)}</td>
+              <td style="padding:7px 0;color:#5F4F4D;border-bottom:1px solid #E9DDD3;">Time Slot</td>
+              <td style="padding:7px 0;text-align:right;font-weight:600;color:#241C1B;border-bottom:1px solid #E9DDD3;">${escapeHtml(timeSlot)}</td>
             </tr>
             <tr>
-              <td style="padding:6px 0;color:#5F4F4D;">Phone</td>
-              <td style="padding:6px 0;text-align:right;color:#241C1B;">${escapeHtml(phone)}</td>
+              <td style="padding:7px 0;color:#5F4F4D;">Phone</td>
+              <td style="padding:7px 0;text-align:right;color:#241C1B;">${escapeHtml(phone)}</td>
             </tr>
           </table>
           ${
@@ -180,7 +322,7 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
 
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto 14px;">
       <tr>
-        <td align="center" style="background-color:#8C3949;border-radius:8px;">
+        <td align="center" style="background-color:#4D1524;border-radius:8px;">
           <a
             href="https://panchibeautystudio.vercel.app/my-bookings"
             style="display:inline-block;padding:12px 26px;font-size:13px;font-weight:600;color:#FFFFFF;text-decoration:none;letter-spacing:0.3px;"
@@ -193,18 +335,17 @@ export async function dispatchBookingEmail(params: SendStudioEmailParams): Promi
     <p style="margin:0;text-align:center;font-size:11px;color:#8C7A77;">Reference ID: ${escapeHtml(bookingId)}</p>
   `;
 
-  const htmlBody = wrapStudioEmailLayout({
-    title: `${subject}`,
-    preheader: `${emailHeaderTag} · Booking ID ${bookingCode}`,
-    contentHtml: bookingBodyHtml,
+  const customerHtmlBody = wrapStudioEmailLayout({
+    title: customerSubject,
+    preheader: `Confirmed ✓ · Booking ID ${bookingCode} · ${bookingDate} at ${timeSlot}`,
+    contentHtml: customerBodyHtml,
   });
 
   return sendEmailMessage({
-    to: targetEmail,
-    bcc: targetEmail.toLowerCase() !== ownerEmail ? ownerEmail : undefined,
-    subject,
-    text: textBody,
-    html: htmlBody,
+    to: cleanCustomerEmail,
+    subject: customerSubject,
+    text: customerTextBody,
+    html: customerHtmlBody,
   });
 }
 

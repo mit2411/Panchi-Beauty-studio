@@ -944,6 +944,56 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
   }
 
+  if (action === 'delete_booking') {
+    const bookingId = String(body.bookingId || '').trim();
+    const sourceTable = String(body.sourceTable || 'bookings').trim() as ValidTable;
+
+    if (!UUID_REGEX.test(bookingId)) {
+      return res.status(400).json({ error: 'Invalid booking UUID' });
+    }
+    if (!VALID_TABLES.includes(sourceTable)) {
+      return res.status(400).json({ error: 'Invalid table name' });
+    }
+
+    try {
+      let deletedCount = 0;
+      if (cfg.dbUrl) {
+        await withPgClient(
+          cfg.parsedPg,
+          cfg.dbUrl,
+          cfg.explicitDbPass || cfg.parsedPg?.decodedPassword,
+          async (client) => {
+            const delRes = await client.query(
+              `DELETE FROM public.${sourceTable} WHERE id = $1 RETURNING id`,
+              [bookingId]
+            );
+            deletedCount = delRes.rowCount ?? delRes.rows.length;
+          }
+        );
+      } else {
+        const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const { data, error } = await admin
+          .from(sourceTable)
+          .delete()
+          .eq('id', bookingId)
+          .select('id');
+        if (error) throw new Error(error.message);
+        deletedCount = Array.isArray(data) ? data.length : 0;
+      }
+
+      if (deletedCount === 0) {
+        return res.status(404).json({ error: 'Booking record not found.' });
+      }
+      return res.status(200).json({ ok: true, deletedId: bookingId });
+    } catch (err) {
+      return res.status(500).json({
+        error: err instanceof Error ? err.message : 'Unable to delete booking.',
+      });
+    }
+  }
+
   if (action === 'delete_review') {
     const reviewId = String(body.reviewId || '').trim();
     if (!UUID_REGEX.test(reviewId)) {
@@ -985,7 +1035,10 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const notes = String(body.notes || '').trim().slice(0, 1500);
     const stage = body.stage === 'owner_confirmed' ? 'owner_confirmed' : 'received';
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+    if (
+      stage === 'owner_confirmed' &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)
+    ) {
       return res.status(400).json({ sent: false, error: 'Invalid customer email' });
     }
 

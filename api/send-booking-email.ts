@@ -128,6 +128,17 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return res.status(400).json({ sent: false, error: 'Missing required booking details' });
   }
 
+  // Only allow the studio owner to trigger 'owner_confirmed' customer confirmation emails
+  const requestedStage = body.stage === 'owner_confirmed' ? 'owner_confirmed' : 'received';
+  const stage = isOwnerCaller ? requestedStage : 'received';
+
+  if (requestedStage === 'owner_confirmed' && !isOwnerCaller) {
+    return res.status(403).json({
+      sent: false,
+      error: 'Only the studio owner can send booking confirmation emails.',
+    });
+  }
+
   const result = await dispatchBookingEmail({
     targetEmail,
     ownerEmail,
@@ -140,7 +151,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     timeSlot,
     phone,
     notes,
-    stage: body.stage === 'owner_confirmed' ? 'owner_confirmed' : 'received',
+    stage,
   });
 
   return res.status(200).json(result);

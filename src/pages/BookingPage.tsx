@@ -349,14 +349,14 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
         outstationMeta: saved.outstationMeta,
         emailSent: emailResult.sent,
         emailNote: emailResult.sent
-          ? `Booking details emailed to ${user.email}`
-          : undefined,
+          ? `Studio Owner notified. You'll receive a confirmation email at ${user.email} once approved.`
+          : `You'll receive a confirmation email at ${user.email} once the Studio Owner confirms.`,
       });
       setNotes('');
       showToast(
         emailResult.sent
-          ? 'Booking submitted! Details sent to your email — waiting for Owner confirm tick.'
-          : 'Booking submitted! Waiting for Owner confirm tick.',
+          ? 'Booking submitted! Owner notified — you will get a confirmation email after approval.'
+          : 'Booking submitted! Waiting for Owner confirmation.',
         'success'
       );
     } catch (error) {
@@ -473,8 +473,8 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
                 ? 'Your destination marriage makeup request is saved. As soon as the Studio Owner ticks Confirm, your status will update to Confirmed ✓ in My Bookings.'
                 : 'Your appointment request is saved in our system. As soon as the Studio Owner ticks Confirm, your Booking ID switches to Confirmed ✓.'}
             </p>
-            {confirmedRef.emailSent && confirmedRef.emailNote && (
-              <div className="inline-flex items-center gap-2 rounded-md border border-[#ABEFC6] bg-[#ECFDF3] px-3.5 py-2 text-xs font-medium text-[#15803D]">
+            {confirmedRef.emailNote && (
+              <div className="inline-flex items-center gap-2 rounded-md border border-[#E5D0A3] bg-[#FBF6EA] px-3.5 py-2 text-xs font-medium text-[#875F1E]">
                 <Mail className="w-3.5 h-3.5 shrink-0" />
                 <span>{confirmedRef.emailNote}</span>
               </div>

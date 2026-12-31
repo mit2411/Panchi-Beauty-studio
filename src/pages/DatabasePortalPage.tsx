@@ -26,6 +26,8 @@ import {
   Check,
   ShieldCheck,
   FileText,
+  Printer,
+  AlertTriangle,
 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
 import {
@@ -82,12 +84,17 @@ export function DatabasePortalPage() {
   // Filters
   const [search, setSearch] = useState('');
   const [dateFilter, setDateFilter] = useState('');
+  const [exportFromDate, setExportFromDate] = useState('');
+  const [exportToDate, setExportToDate] = useState('');
+  const [exportDateBasis, setExportDateBasis] = useState<'bookingDate' | 'createdAt'>('bookingDate');
   const [statusFilter, setStatusFilter] = useState<BookingStatus | 'all'>('all');
   const [activeSubFilter, setActiveSubFilter] = useState<'all' | 'pending' | 'confirmed'>('all');
   const [onlyOutstation, setOnlyOutstation] = useState(false);
   const [serviceCategoryFilter, setServiceCategoryFilter] = useState<string>('All');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
+  const [deleteTargetBooking, setDeleteTargetBooking] = useState<BookingRecord | null>(null);
+  const [deletingBookingId, setDeletingBookingId] = useState<string | null>(null);
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
   const [inspectedBooking, setInspectedBooking] = useState<BookingRecord | null>(null);
   const [invoiceModalData, setInvoiceModalData] = useState<InvoiceData | null>(null);
@@ -449,7 +456,10 @@ export function DatabasePortalPage() {
       );
 
       if (nextStatus === 'confirmed' && json.emailSent && json.emailedTo) {
-        showToast(`Confirmed ✓ & email sent to ${json.emailedTo}!`, 'success');
+        showToast(
+          `Confirmed ✓ — Confirmation email sent to customer (${json.emailedTo})`,
+          'success'
+        );
         return;
       }
 
@@ -475,8 +485,9 @@ export function DatabasePortalPage() {
 
   const handleSendBookingMail = async (booking: BookingRecord, targetEmail: string) => {
     if (!vaultToken) return;
-    if (!targetEmail) {
-      showToast('No email address recorded for this booking.', 'error');
+    const isConfirmedMail = booking.status === 'confirmed';
+    if (isConfirmedMail && !targetEmail) {
+      showToast('No customer email address recorded for this booking.', 'error');
       return;
     }
     setResendingEmailId(booking.id);
@@ -515,16 +526,23 @@ export function DatabasePortalPage() {
           timeSlot: booking.timeSlot,
           phone: booking.phone,
           notes: emailNotes,
-          stage: booking.status === 'confirmed' ? 'owner_confirmed' : 'received',
+          stage: isConfirmedMail ? 'owner_confirmed' : 'received',
         }),
       });
       const res = (await resp.json().catch(() => ({}))) as {
         sent?: boolean;
+        to?: string;
         message?: string;
         error?: string;
       };
       if (res.sent) {
-        showToast(`Confirmation email sent to ${targetEmail}`, 'success');
+        const sentTo = res.to || (isConfirmedMail ? targetEmail : STUDIO.email);
+        showToast(
+          isConfirmedMail
+            ? `Customer confirmation mail sent to ${sentTo}`
+            : `Owner alert mail sent to ${sentTo}`,
+          'success'
+        );
       } else {
         showToast(
           res.message || res.error || 'Email service not configured yet.',
@@ -533,6 +551,49 @@ export function DatabasePortalPage() {
       }
     } finally {
       setResendingEmailId(null);
+    }
+  };
+
+  const handleDeleteBooking = async (booking: BookingRecord) => {
+    if (!vaultToken) return;
+    setDeletingBookingId(booking.id);
+    try {
+      const resp = await fetch('/api/database-portal', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${vaultToken}`,
+        },
+        body: JSON.stringify({
+          action: 'delete_booking',
+          bookingId: booking.id,
+          sourceTable: booking.sourceTable || 'bookings',
+        }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (resp.status === 401) {
+        setVaultToken(null);
+        setDeleteTargetBooking(null);
+        showToast('Vault locked. Please re-enter Database password.', 'error');
+        return;
+      }
+      if (!resp.ok || !json.ok) {
+        throw new Error(json.error || 'Unable to delete booking.');
+      }
+      setBookings((prev) => prev.filter((item) => item.id !== booking.id));
+      setInspectedBooking((prev) => (prev && prev.id === booking.id ? null : prev));
+      setDeleteTargetBooking(null);
+      showToast(`Booking ${formatBookingCode(booking.id)} deleted permanently.`, 'success');
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : 'Unable to delete booking.',
+        'error'
+      );
+    } finally {
+      setDeletingBookingId(null);
     }
   };
 
@@ -558,52 +619,440 @@ export function DatabasePortalPage() {
     }
   };
 
+  // Export records filtered by From Date -> To Date (plus active status / outstation / search filters)
+  const getExportRangeBookings = useCallback(() => {
+    const start = exportFromDate.trim();
+    const end = exportToDate.trim();
+    const baseList =
+      activeTab === 'all' && statusFilter !== 'all'
+        ? bookings.filter((b) => b.status === statusFilter)
+        : bookings;
+
+    const q = search.trim().toLowerCase();
+    const normQ = normalizeBookingQueryCode(search);
+
+    return baseList
+      .filter((b) => {
+        const outDetails = extractOutstationDetails(b);
+        if (onlyOutstation && !outDetails.isOutstation) return false;
+
+        const targetDate =
+          exportDateBasis === 'createdAt'
+            ? (b.createdAt || '').slice(0, 10)
+            : (b.bookingDate || '').slice(0, 10);
+
+        if (start && (!targetDate || targetDate < start)) return false;
+        if (end && (!targetDate || targetDate > end)) return false;
+
+        if (q) {
+          const code = formatBookingCode(b.id).toLowerCase();
+          const email = (b.customerEmail || profileEmails[b.userId] || '').toLowerCase();
+          const hit =
+            code.includes(normQ) ||
+            b.id.toLowerCase().includes(normQ) ||
+            b.fullName.toLowerCase().includes(q) ||
+            b.phone.toLowerCase().includes(q) ||
+            email.includes(q) ||
+            b.serviceName.toLowerCase().includes(q) ||
+            outDetails.city.toLowerCase().includes(q) ||
+            b.notes.toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const da = exportDateBasis === 'createdAt' ? a.createdAt : a.bookingDate;
+        const db = exportDateBasis === 'createdAt' ? b.createdAt : b.bookingDate;
+        return String(da || '').localeCompare(String(db || ''));
+      });
+  }, [
+    activeTab,
+    bookings,
+    exportDateBasis,
+    exportFromDate,
+    exportToDate,
+    onlyOutstation,
+    profileEmails,
+    search,
+    statusFilter,
+  ]);
+
+  const exportRangeBookings = useMemo(() => getExportRangeBookings(), [getExportRangeBookings]);
+
+  const applyExportPreset = (preset: 'all' | 'today' | 'month' | 'last30') => {
+    const today = getTodayISO();
+    if (preset === 'all') {
+      setExportFromDate('');
+      setExportToDate('');
+      return;
+    }
+    if (preset === 'today') {
+      setExportFromDate(today);
+      setExportToDate(today);
+      return;
+    }
+    if (preset === 'month') {
+      setExportFromDate(`${today.slice(0, 7)}-01`);
+      setExportToDate(today);
+      return;
+    }
+    const d = new Date(`${today}T00:00:00`);
+    d.setDate(d.getDate() - 29);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    setExportFromDate(`${yyyy}-${mm}-${dd}`);
+    setExportToDate(today);
+  };
+
+  const getExportRangeSlug = () => {
+    if (exportFromDate && exportToDate) return `${exportFromDate}-to-${exportToDate}`;
+    if (exportFromDate) return `from-${exportFromDate}`;
+    if (exportToDate) return `until-${exportToDate}`;
+    return `all-${getTodayISO()}`;
+  };
+
+  const getExportRangeLabel = () => {
+    if (exportFromDate && exportToDate) return `${exportFromDate} to ${exportToDate}`;
+    if (exportFromDate) return `From ${exportFromDate} onwards`;
+    if (exportToDate) return `Up to ${exportToDate}`;
+    return 'All Dates';
+  };
+
   const handleExportCsv = () => {
+    if (exportRangeBookings.length === 0) {
+      showToast('No bookings found in the selected date range.', 'info');
+      return;
+    }
+    if (exportFromDate && exportToDate && exportFromDate > exportToDate) {
+      showToast('From Date cannot be after To Date.', 'error');
+      return;
+    }
+
     const headers = [
       'Booking Code',
+      'Invoice No',
       'UUID',
       'Customer Name',
       'Phone',
       'Customer Email',
+      'Booking Type',
       'Service',
       'Price INR',
-      'Date',
+      'Appointment Date',
       'Time Slot',
       'Status',
+      'Destination City',
       'Notes',
-      'Created At',
+      'Booked At',
       'Completed At',
     ];
-    const escapeCsv = (val: unknown) =>
-      `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' | ')}"`;
 
-    const rows = allFilteredBookings.map((b) => [
-      formatBookingCode(b.id),
-      b.id,
-      b.fullName,
-      b.phone,
-      b.customerEmail || profileEmails[b.userId] || '',
-      b.serviceName,
-      extractOutstationDetails(b).isOutstation ? '' : b.servicePrice,
-      b.bookingDate,
-      b.timeSlot,
-      b.status,
-      b.notes,
-      b.createdAt,
-      b.completedAt || '',
-    ]);
+    // Neutralize CSV formula injection (=, +, -, @, tab, CR) and escape quotes/newlines safely
+    const escapeCsv = (val: unknown) => {
+      let str = String(val ?? '').replace(/\r?\n/g, ' | ');
+      if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`;
+      }
+      return `"${str.replace(/"/g, '""')}"`;
+    };
 
-    const csv = [headers.map(escapeCsv).join(','), ...rows.map((r) => r.map(escapeCsv).join(','))].join(
-      '\n'
-    );
+    const rows = exportRangeBookings.map((b) => {
+      const outstation = extractOutstationDetails(b);
+      return [
+        formatBookingCode(b.id),
+        getInvoiceNumber(b.id),
+        b.id,
+        b.fullName,
+        b.phone,
+        b.customerEmail || profileEmails[b.userId] || '',
+        outstation.isOutstation ? 'Outstation Marriage' : 'Studio Visit',
+        b.serviceName,
+        outstation.isOutstation ? 'Custom Quote' : b.servicePrice,
+        b.bookingDate,
+        b.timeSlot,
+        b.status,
+        outstation.isOutstation ? outstation.city : '',
+        outstation.isOutstation ? outstation.customerNote : b.notes,
+        b.createdAt,
+        b.completedAt || '',
+      ];
+    });
+
+    const csv = `\uFEFF${[
+      headers.map(escapeCsv).join(','),
+      ...rows.map((r) => r.map(escapeCsv).join(',')),
+    ].join('\n')}`;
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `panchi-studio-bookings-${getTodayISO()}.csv`;
+    a.download = `panchi-studio-bookings-${getExportRangeSlug()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast(`Exported ${allFilteredBookings.length} booking records.`, 'success');
+    showToast(`Exported ${exportRangeBookings.length} booking(s) to CSV.`, 'success');
+  };
+
+  const handleExportPdf = () => {
+    if (exportRangeBookings.length === 0) {
+      showToast('No bookings found in the selected date range.', 'info');
+      return;
+    }
+    if (exportFromDate && exportToDate && exportFromDate > exportToDate) {
+      showToast('From Date cannot be after To Date.', 'error');
+      return;
+    }
+
+    const escapeHtml = (val: unknown) =>
+      String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const totalCount = exportRangeBookings.length;
+    const confirmedCount = exportRangeBookings.filter((b) => b.status === 'confirmed').length;
+    const completedCount = exportRangeBookings.filter((b) => b.status === 'completed').length;
+    const outstationCount = exportRangeBookings.filter(
+      (b) => extractOutstationDetails(b).isOutstation
+    ).length;
+    const studioRevenueTotal = exportRangeBookings
+      .filter((b) => b.status !== 'cancelled' && !extractOutstationDetails(b).isOutstation)
+      .reduce((sum, b) => sum + Number(b.servicePrice || 0), 0);
+
+    const basisLabel =
+      exportDateBasis === 'createdAt' ? 'Booked On Date' : 'Appointment Date';
+    const generatedAt = new Date().toLocaleString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const rowsHtml = exportRangeBookings
+      .map((b, idx) => {
+        const outstation = extractOutstationDetails(b);
+        const email = b.customerEmail || profileEmails[b.userId] || '';
+        const statusLabel = b.status.charAt(0).toUpperCase() + b.status.slice(1);
+        const statusColor =
+          b.status === 'completed'
+            ? '#15803D'
+            : b.status === 'confirmed'
+              ? '#1D4ED8'
+              : b.status === 'cancelled'
+                ? '#991B1B'
+                : '#875F1E';
+        const priceCell = outstation.isOutstation
+          ? 'Custom Quote'
+          : `&#8377;${Math.max(0, Number(b.servicePrice || 0)).toLocaleString('en-IN')}`;
+        return `
+          <tr>
+            <td style="text-align:center;color:#7A6A67;">${idx + 1}</td>
+            <td style="font-family:'Courier New',monospace;font-weight:700;color:#4D1524;">${escapeHtml(formatBookingCode(b.id))}</td>
+            <td>
+              <strong>${escapeHtml(b.fullName)}</strong><br/>
+              <span style="color:#6B5B57;font-size:10px;">${escapeHtml(b.phone)}${email ? ` &bull; ${escapeHtml(email)}` : ''}</span>
+            </td>
+            <td>
+              ${escapeHtml(b.serviceName)}
+              ${outstation.isOutstation ? `<br/><span style="font-size:10px;color:#875F1E;font-weight:600;">Outstation &middot; ${escapeHtml(outstation.city)}</span>` : ''}
+            </td>
+            <td style="white-space:nowrap;">${escapeHtml(b.bookingDate)}<br/><span style="font-size:10px;color:#6B5B57;">${escapeHtml(b.timeSlot)}</span></td>
+            <td style="font-weight:700;color:${statusColor};white-space:nowrap;">${escapeHtml(statusLabel)}</td>
+            <td style="text-align:right;font-weight:600;white-space:nowrap;">${priceCell}</td>
+          </tr>
+        `;
+      })
+      .join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${escapeHtml(STUDIO.name)} — Bookings Report (${escapeHtml(getExportRangeLabel())})</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #FFFCFA;
+      color: #241C1B;
+      font-family: 'DM Sans', Arial, sans-serif;
+      font-size: 11px;
+    }
+    .header {
+      border-bottom: 2px solid #A67C37;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .brand {
+      font-family: 'Playfair Display', Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      color: #4D1524;
+      margin: 0 0 4px;
+    }
+    .sub { font-size: 11px; color: #6B5B57; margin: 0; }
+    .meta { text-align: right; font-size: 11px; color: #5F4F4D; line-height: 1.5; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: #F8F3EE;
+      border: 1px solid #E5D5C5;
+      border-radius: 6px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: #7A6A67; margin-bottom: 4px; }
+    .kpi-val { font-family: 'Playfair Display', Georgia, serif; font-size: 18px; font-weight: 700; color: #241C1B; }
+    table { width: 100%; border-collapse: collapse; border: 1px solid #E5D5C5; }
+    th {
+      background: #4D1524;
+      color: #FFFFFF;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 9px 8px;
+      text-align: left;
+    }
+    td {
+      padding: 8px;
+      border-bottom: 1px solid #EFE3DC;
+      vertical-align: top;
+      line-height: 1.4;
+    }
+    tr:nth-child(even) td { background: #FAF5F0; }
+    .footer {
+      margin-top: 18px;
+      padding-top: 10px;
+      border-top: 1px solid #E5D5C5;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #7A6A67;
+    }
+    @media print {
+      body { padding: 0; background: #FFFFFF; }
+      @page { margin: 14mm; size: A4 landscape; }
+      thead { display: table-header-group; }
+      tr { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <h1 class="brand">${escapeHtml(STUDIO.name)}</h1>
+      <p class="sub">Shala Pol, Kachhiyawad, Godhra - 389001, Gujarat &bull; +91 ${escapeHtml(STUDIO.phones[0])}</p>
+    </div>
+    <div class="meta">
+      <div><strong>Bookings Report (PDF)</strong></div>
+      <div>Date Range: <strong>${escapeHtml(getExportRangeLabel())}</strong> (${escapeHtml(basisLabel)})</div>
+      <div>Generated: ${escapeHtml(generatedAt)}</div>
+    </div>
+  </div>
+
+  <div class="kpis">
+    <div class="kpi">
+      <div class="kpi-label">Total Bookings</div>
+      <div class="kpi-val">${totalCount}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Confirmed</div>
+      <div class="kpi-val">${confirmedCount}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Completed</div>
+      <div class="kpi-val">${completedCount}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Outstation</div>
+      <div class="kpi-val">${outstationCount}</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-label">Studio Total (Excl. Cancelled)</div>
+      <div class="kpi-val">&#8377;${studioRevenueTotal.toLocaleString('en-IN')}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="text-align:center;width:32px;">#</th>
+        <th style="width:90px;">Booking ID</th>
+        <th style="width:175px;">Customer</th>
+        <th>Service(s)</th>
+        <th style="width:105px;">Date &amp; Slot</th>
+        <th style="width:82px;">Status</th>
+        <th style="text-align:right;width:96px;">Amount</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+  </table>
+
+  <div class="footer">
+    <span>Outstation marriage bookings are listed as Custom Quote (excluded from Studio Total).</span>
+    <span>${escapeHtml(STUDIO.name)} &bull; Owner Report</span>
+  </div>
+</body>
+</html>`;
+
+    const existingFrame = document.getElementById('panchi-pdf-print-frame');
+    if (existingFrame && existingFrame.parentNode) {
+      existingFrame.parentNode.removeChild(existingFrame);
+    }
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'panchi-pdf-print-frame';
+    iframe.setAttribute('aria-hidden', 'true');
+    iframe.style.position = 'fixed';
+    iframe.style.right = '0';
+    iframe.style.bottom = '0';
+    iframe.style.width = '0';
+    iframe.style.height = '0';
+    iframe.style.border = '0';
+    document.body.appendChild(iframe);
+
+    const frameDoc = iframe.contentDocument || iframe.contentWindow?.document;
+    if (!frameDoc || !iframe.contentWindow) {
+      showToast('Unable to open print preview for PDF export.', 'error');
+      return;
+    }
+
+    frameDoc.open();
+    frameDoc.write(html);
+    frameDoc.close();
+
+    const triggerPrint = () => {
+      try {
+        iframe.contentWindow?.focus();
+        iframe.contentWindow?.print();
+      } catch {
+        showToast('Print dialog could not open automatically.', 'error');
+      } finally {
+        setTimeout(() => {
+          if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+        }, 60000);
+      }
+    };
+
+    iframe.onload = () => setTimeout(triggerPrint, 250);
+    setTimeout(triggerPrint, 650);
+    showToast(`Opened PDF print view for ${exportRangeBookings.length} booking(s).`, 'success');
   };
 
   const handleCopyText = (key: string, text: string, label: string) => {
@@ -1008,18 +1457,9 @@ export function DatabasePortalPage() {
                   type="date"
                   value={dateFilter}
                   onChange={(e) => setDateFilter(e.target.value)}
+                  aria-label="Filter single appointment date"
                   className="px-3 py-2 text-xs font-medium border border-[#E7DCD6] rounded-md bg-[#FAF7F2] text-[#241C1B] tabular-nums"
                 />
-                {activeTab === 'all' && (
-                  <button
-                    type="button"
-                    onClick={handleExportCsv}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-[#241C1B] bg-white border border-[#D9C49C] rounded-md hover:bg-[#F9F1F2] cursor-pointer"
-                  >
-                    <Download className="w-3.5 h-3.5 text-[#A68246]" />
-                    <span>Export CSV</span>
-                  </button>
-                )}
                 {(dateFilter || search || onlyOutstation || statusFilter !== 'all') && (
                   <button
                     type="button"
@@ -1051,6 +1491,113 @@ export function DatabasePortalPage() {
                 ))}
               </select>
             )}
+          </div>
+        )}
+
+        {/* Custom Date-Range Export Bar (CSV & PDF) */}
+        {(activeTab === 'active' || activeTab === 'completed' || activeTab === 'all') && (
+          <div className="bg-[#F8F3EE] border border-[#E5D5C5] rounded-xl p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#4D1524]">
+                  Export Report (Any Date Range)
+                </p>
+                <p className="text-xs text-[#5F4F4D] mt-0.5 tabular-nums">
+                  {exportRangeBookings.length} booking{exportRangeBookings.length === 1 ? '' : 's'} matching{' '}
+                  <strong className="text-[#241C1B]">{getExportRangeLabel()}</strong>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'all' as const, label: 'All Dates' },
+                  { id: 'today' as const, label: 'Today' },
+                  { id: 'month' as const, label: 'This Month' },
+                  { id: 'last30' as const, label: 'Last 30 Days' },
+                ].map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyExportPreset(preset.id)}
+                    className="px-2.5 py-1 text-[11px] font-medium rounded-md border border-[#DECDBE] bg-white text-[#4A3E3C] hover:border-[#A67C37] hover:text-[#4D1524] transition-colors cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col lg:flex-row lg:items-end gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+                <div>
+                  <label
+                    htmlFor="export-from-date"
+                    className="block text-[11px] font-medium text-[#5F4F4D] mb-1"
+                  >
+                    From Date
+                  </label>
+                  <input
+                    id="export-from-date"
+                    type="date"
+                    value={exportFromDate}
+                    onChange={(e) => setExportFromDate(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-medium border border-[#DECDBE] rounded-md bg-white text-[#241C1B] tabular-nums focus:outline-none focus:border-[#4D1524]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="export-to-date"
+                    className="block text-[11px] font-medium text-[#5F4F4D] mb-1"
+                  >
+                    To Date
+                  </label>
+                  <input
+                    id="export-to-date"
+                    type="date"
+                    value={exportToDate}
+                    onChange={(e) => setExportToDate(e.target.value)}
+                    className="w-full px-3 py-2 text-xs font-medium border border-[#DECDBE] rounded-md bg-white text-[#241C1B] tabular-nums focus:outline-none focus:border-[#4D1524]"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="export-date-basis"
+                    className="block text-[11px] font-medium text-[#5F4F4D] mb-1"
+                  >
+                    Filter By
+                  </label>
+                  <select
+                    id="export-date-basis"
+                    value={exportDateBasis}
+                    onChange={(e) =>
+                      setExportDateBasis(e.target.value as 'bookingDate' | 'createdAt')
+                    }
+                    className="w-full px-3 py-2 text-xs font-medium border border-[#DECDBE] rounded-md bg-white text-[#241C1B] focus:outline-none focus:border-[#4D1524]"
+                  >
+                    <option value="bookingDate">Appointment Date</option>
+                    <option value="createdAt">Booked On Date</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#241C1B] bg-white border border-[#C7A76C] rounded-md hover:bg-[#F3EAE3] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-[#875F1E]" />
+                  <span>Export CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPdf}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#4D1524] border border-[#4D1524] rounded-md hover:bg-[#681E31] transition-colors cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5 text-[#E8C98F]" />
+                  <span>Export PDF</span>
+                </button>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1253,16 +1800,20 @@ export function DatabasePortalPage() {
                             Cancel
                           </button>
                         )}
-                        {email && (
+                        {(b.status !== 'confirmed' || email) && (
                           <button
                             type="button"
                             disabled={resendingEmailId === b.id}
                             onClick={() => handleSendBookingMail(b, email)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#241C1B] border border-[#D9C49C] rounded-md cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#241C1B] border border-[#D9C49C] rounded-md cursor-pointer disabled:opacity-60"
                           >
                             <Send className="w-3.5 h-3.5 text-[#A68246]" />
                             <span>
-                              {resendingEmailId === b.id ? 'Sending...' : 'Send Confirmation Mail'}
+                              {resendingEmailId === b.id
+                                ? 'Sending...'
+                                : b.status === 'confirmed'
+                                  ? 'Resend Mail (Customer)'
+                                  : 'Resend Alert (Owner)'}
                             </span>
                           </button>
                         )}
@@ -1274,10 +1825,98 @@ export function DatabasePortalPage() {
                           <FileText className="w-3.5 h-3.5 text-[#8C3949]" />
                           <span>View Invoice</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTargetBooking(b)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded-md hover:bg-[#FEE2E2] cursor-pointer ml-auto"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete Booking</span>
+                        </button>
                       </div>
                     </>
                   );
                 })()}
+              </motion.div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Delete Booking Confirmation Modal (in-page, no browser confirm) */}
+        <AnimatePresence>
+          {deleteTargetBooking && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+              onClick={() => {
+                if (!deletingBookingId) setDeleteTargetBooking(null);
+              }}
+            >
+              <motion.div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="delete-booking-title"
+                initial={{ opacity: 0, scale: 0.96, y: 10 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.96, y: 10 }}
+                onClick={(e) => e.stopPropagation()}
+                className="max-w-md w-full bg-white border border-[#FECACA] rounded-2xl p-6 shadow-2xl space-y-5"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-full bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] flex items-center justify-center shrink-0">
+                    <AlertTriangle className="w-5 h-5" />
+                  </div>
+                  <div className="space-y-1">
+                    <h2
+                      id="delete-booking-title"
+                      className="font-serif text-xl font-semibold text-[#241C1B]"
+                    >
+                      Delete Booking Permanently?
+                    </h2>
+                    <p className="text-xs text-[#5F4F4D] leading-relaxed">
+                      This action removes the record from Supabase and cannot be undone.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-[#FAF7F2] border border-[#E7DCD6] rounded-lg p-3.5 text-xs space-y-1 text-[#241C1B]">
+                  <p>
+                    <strong className="font-mono text-[#4D1524]">
+                      ID: {formatBookingCode(deleteTargetBooking.id)}
+                    </strong>{' '}
+                    &bull; {deleteTargetBooking.fullName}
+                  </p>
+                  <p className="text-[#5F4F4D]">{deleteTargetBooking.serviceName}</p>
+                  <p className="text-[#5F4F4D] tabular-nums">
+                    {deleteTargetBooking.bookingDate} &middot; {deleteTargetBooking.timeSlot}
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    disabled={deletingBookingId === deleteTargetBooking.id}
+                    onClick={() => setDeleteTargetBooking(null)}
+                    className="px-4 py-2 text-xs font-medium text-[#241C1B] bg-white border border-[#E7DCD6] rounded-md hover:bg-[#FAF7F2] cursor-pointer disabled:opacity-60"
+                  >
+                    Keep Booking
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingBookingId === deleteTargetBooking.id}
+                    onClick={() => handleDeleteBooking(deleteTargetBooking)}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#991B1B] rounded-md hover:bg-[#7F1D1D] cursor-pointer disabled:opacity-60"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>
+                      {deletingBookingId === deleteTargetBooking.id
+                        ? 'Deleting...'
+                        : 'Yes, Delete'}
+                    </span>
+                  </button>
+                </div>
               </motion.div>
             </motion.div>
           )}
@@ -1462,6 +2101,15 @@ export function DatabasePortalPage() {
                           Reopen
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTargetBooking(b)}
+                        title="Delete booking"
+                        aria-label={`Delete booking ${formatBookingCode(b.id)}`}
+                        className="inline-flex items-center justify-center p-1.5 text-[#991B1B] bg-[#FEF2F2] border border-[#FECACA] rounded hover:bg-[#FEE2E2] cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -1575,25 +2223,36 @@ export function DatabasePortalPage() {
                           <StatusLabel status={b.status} />
                         </td>
                         <td className="py-3.5 px-4">
-                          <select
-                            aria-label={`Change status for ${b.fullName}`}
-                            value={b.status}
-                            disabled={updatingId === b.id}
-                            onChange={(e) =>
-                              handleStatusChange(
-                                b.id,
-                                e.target.value as BookingStatus,
-                                b.sourceTable
-                              )
-                            }
-                            className="px-2.5 py-1.5 text-xs border border-[#E7DCD6] rounded bg-white text-[#241C1B] cursor-pointer"
-                          >
-                            {STATUS_OPTIONS.map((status) => (
-                              <option key={status} value={status}>
-                                {status.charAt(0).toUpperCase() + status.slice(1)}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-2">
+                            <select
+                              aria-label={`Change status for ${b.fullName}`}
+                              value={b.status}
+                              disabled={updatingId === b.id}
+                              onChange={(e) =>
+                                handleStatusChange(
+                                  b.id,
+                                  e.target.value as BookingStatus,
+                                  b.sourceTable
+                                )
+                              }
+                              className="px-2.5 py-1.5 text-xs border border-[#E7DCD6] rounded bg-white text-[#241C1B] cursor-pointer"
+                            >
+                              {STATUS_OPTIONS.map((status) => (
+                                <option key={status} value={status}>
+                                  {status.charAt(0).toUpperCase() + status.slice(1)}
+                                </option>
+                              ))}
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTargetBooking(b)}
+                              title="Delete booking"
+                              aria-label={`Delete booking ${formatBookingCode(b.id)}`}
+                              className="p-1.5 rounded border border-[#FECACA] bg-[#FEF2F2] text-[#991B1B] hover:bg-[#FEE2E2] cursor-pointer shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );

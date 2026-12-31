@@ -7,6 +7,8 @@ import {
   Check,
   Clock,
   Copy,
+  Globe,
+  Mail,
   MapPin,
   MessageCircle,
   Mic,
@@ -26,6 +28,7 @@ import { Link } from 'react-router-dom';
 import { STUDIO, buildWhatsAppUrl, formatINR } from '../lib/constants';
 import { SERVICE_CATEGORIES, StudioService } from '../lib/services';
 import { useServices } from '../contexts/ServicesContext';
+import { useAuth } from '../contexts/AuthContext';
 
 type WidgetTab = 'chat' | 'rates' | 'estimate';
 
@@ -43,6 +46,7 @@ interface ChatMessage {
   services?: StudioService[];
   actions?: ChatAction[];
   followUps?: string[];
+  isError?: boolean;
   timestamp: string;
 }
 
@@ -121,61 +125,29 @@ function getNowClock(): string {
   }
 }
 
+const LANGUAGE_OPTIONS = [
+  { code: 'auto', label: 'Any Language (Auto)', speechLang: 'en-IN' },
+  { code: 'en', label: 'English', speechLang: 'en-IN' },
+  { code: 'hi', label: 'हिन्दी (Hindi)', speechLang: 'hi-IN' },
+  { code: 'hinglish', label: 'Hinglish', speechLang: 'hi-IN' },
+  { code: 'gu', label: 'ગુજરાતી (Gujarati)', speechLang: 'gu-IN' },
+  { code: 'gujlish', label: 'Gujlish', speechLang: 'gu-IN' },
+  { code: 'mr', label: 'मराठी (Marathi)', speechLang: 'mr-IN' },
+  { code: 'pa', label: 'ਪੰਜਾਬੀ (Punjabi)', speechLang: 'pa-IN' },
+  { code: 'ta', label: 'தமிழ் (Tamil)', speechLang: 'ta-IN' },
+  { code: 'te', label: 'తెలుగు (Telugu)', speechLang: 'te-IN' },
+  { code: 'bn', label: 'বাংলা (Bengali)', speechLang: 'bn-IN' },
+  { code: 'ur', label: 'اردو (Urdu)', speechLang: 'ur-PK' },
+] as const;
+
 const STARTER_PROMPTS = [
   'Current offers & discounts',
-  'Makeup prices',
-  'Studio timings',
+  'Makeup rates batao',
+  'સ્ટુડિયો ટાઇમિંગ શું છે?',
   'Godhra location',
   'Outstation wedding',
   'How to book?',
 ];
-
-const STOP_WORDS = new Set([
-  'for',
-  'the',
-  'and',
-  'with',
-  'what',
-  'is',
-  'are',
-  'in',
-  'at',
-  'to',
-  'of',
-  'on',
-  'me',
-  'my',
-  'a',
-  'an',
-  'do',
-  'you',
-  'have',
-  'show',
-  'tell',
-  'please',
-  'kitna',
-  'kya',
-  'hai',
-  'ka',
-  'ki',
-  'ke',
-  'price',
-  'rate',
-  'rates',
-  'cost',
-  'charges',
-  'bhao',
-  'service',
-  'services',
-  'muje',
-  'mujhe',
-  'chahiye',
-  'batao',
-  'dikhao',
-  'wala',
-  'wali',
-  'women',
-]);
 
 function normalizeText(value: string): string {
   return value
@@ -185,311 +157,37 @@ function normalizeText(value: string): string {
     .trim();
 }
 
-function searchMatchingServices(query: string, allServices: StudioService[], limit = 4): StudioService[] {
-  const norm = normalizeText(query);
-  if (!norm) return [];
-  const tokens = norm.split(/\s+/).filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
-  if (tokens.length === 0) return [];
-
-  const scored = allServices
-    .map((svc) => {
-      const nameNorm = normalizeText(svc.name);
-      const catNorm = normalizeText(svc.category);
-      const descNorm = normalizeText(svc.description);
-      let score = 0;
-
-      if (nameNorm === norm) score += 100;
-      else if (nameNorm.includes(norm)) score += 45;
-
-      for (const token of tokens) {
-        if (nameNorm.includes(token)) score += 18;
-        else if (catNorm.includes(token)) score += 10;
-        else if (descNorm.includes(token)) score += 5;
-      }
-
-      if (score > 0 && (svc.discountPercent ?? 0) > 0) score += 2;
-      return { svc, score };
-    })
-    .filter((entry) => entry.score >= 18)
-    .sort((a, b) => b.score - a.score || a.svc.price - b.svc.price);
-
-  return scored.slice(0, limit).map((e) => e.svc);
-}
-
-function buildSmartReply(
-  raw: string,
-  allServices: StudioService[]
-): Omit<ChatMessage, 'id' | 'sender' | 'timestamp'> {
-  const q = raw.toLowerCase().trim();
-  const discounted = allServices.filter((s) => (s.discountPercent ?? 0) > 0);
-
-  if (/(owner|admin|database|manage|password|dashboard|portal)/.test(q)) {
-    return {
-      text: `Owner and studio management links are placed safely at the very bottom footer of the website so customers have a clean, distraction-free experience.`,
-      actions: [{ label: 'Book Appointment', to: '/booking' }],
-      followUps: ['Studio timings', 'How to book?', 'Current offers & discounts'],
-    };
+function mapActionKeyToChatAction(key: string): ChatAction | null {
+  switch (key) {
+    case 'booking':
+      return { label: 'Book Appointment', to: '/booking' };
+    case 'outstation':
+      return { label: 'Outstation Request', to: '/booking?mode=outstation' };
+    case 'services':
+      return { label: 'All Services', to: '/services' };
+    case 'gallery':
+      return { label: 'View Gallery', to: '/gallery' };
+    case 'reviews':
+      return { label: 'Reviews', to: '/reviews' };
+    case 'my_bookings':
+      return { label: 'My Bookings', to: '/my-bookings' };
+    case 'about':
+      return { label: 'About Studio', to: '/about' };
+    case 'whatsapp':
+      return { label: 'WhatsApp Studio', href: buildWhatsAppUrl(), external: true };
+    case 'call':
+      return { label: `Call +91 ${STUDIO.phones[0]}`, href: `tel:+91${STUDIO.phones[0]}`, external: true };
+    case 'maps':
+      return { label: 'Google Maps', href: STUDIO.mapsLinkUrl, external: true };
+    case 'youtube':
+      return { label: 'YouTube', href: STUDIO.youtubeUrl, external: true };
+    case 'facebook':
+      return { label: 'Facebook', href: STUDIO.facebookUrl, external: true };
+    case 'instagram':
+      return { label: 'Instagram', href: STUDIO.instagramUrl, external: true };
+    default:
+      return null;
   }
-
-  if (/(offer|discount|sale|deal|sasta|coupon|promo|\boff\b|special)/.test(q)) {
-    if (discounted.length > 0) {
-      return {
-        text: `Great news! ${discounted.length} ${
-          discounted.length === 1 ? 'service currently has' : 'services currently have'
-        } a live studio discount. Tap any card below to book or switch to the Offers tab to browse all discounted rates.`,
-        services: discounted.slice(0, 4),
-        actions: [
-          { label: 'View All Services', to: '/services' },
-          { label: 'Book Now', to: '/booking' },
-        ],
-        followUps: ['Makeup prices', 'Facial options', 'Studio timings'],
-      };
-    }
-    return {
-      text: `All our studio pricing starts transparently from ₹100 onwards across ${allServices.length} services. Ask about any service or use the Estimate tab to calculate your total before visiting.`,
-      actions: [
-        { label: 'Browse All Services', to: '/services' },
-        { label: 'WhatsApp for Packages', href: buildWhatsAppUrl('Hello Panchi Beauty Studio! Please share any ongoing offers or combo packages.'), external: true },
-      ],
-      followUps: ['Makeup prices', 'Hair services', 'Facials & skin care'],
-    };
-  }
-
-  if (
-    /(outstation|long[\s-]?distance|venue|destination|travel|bahar|baroda|vadodara|ahmedabad|halol|dahod|dohad|lunawada|panchmahal|home service|doorstep)/.test(
-      q
-    )
-  ) {
-    return {
-      text: `Yes! Our team accepts Long-Distance & Outstation wedding bookings across Gujarat (including Halol, Dahod, Vadodara, Ahmedabad & nearby towns). Outstation pricing is customized on call based on venue, dates, and team requirement — no online price is fixed here.`,
-      actions: [
-        { label: 'Request Outstation Booking', to: '/booking?mode=outstation' },
-        {
-          label: 'Discuss on WhatsApp',
-          href: buildWhatsAppUrl('Hello Panchi Beauty Studio! I would like to inquire about a Long-Distance / Outstation wedding booking.'),
-          external: true,
-        },
-        { label: `Call ${STUDIO.phones[0]}`, href: `tel:+91${STUDIO.phones[0]}`, external: true },
-      ],
-      followUps: ['Makeup prices', 'Studio timings', 'Godhra location'],
-    };
-  }
-
-  if (/(time|timing|open|close|hour|when|sunday|khula|band|baje|kab)/.test(q)) {
-    const info = getISTTimeInfo();
-    return {
-      text: `${STUDIO.name} is open daily from 10:00 AM to 8:00 PM (including Sundays). Right now it is ${info.label}. Pick any convenient 30-minute slot online.`,
-      actions: [{ label: 'Choose a Time Slot', to: '/booking' }],
-      followUps: ['Godhra location', 'How to book?', 'Popular prices'],
-    };
-  }
-
-  if (/(address|where|location|map|direction|godhra|shala|kachhiyawad|kaha|kidhar|rasta|route)/.test(q)) {
-    return {
-      text: `You can visit us at: ${STUDIO.address}. We are right in the heart of Shala Pol, Kachhiyawad, Godhra.`,
-      actions: [
-        { label: 'Open Google Maps', href: STUDIO.mapsLinkUrl, external: true },
-        { label: 'Studio Details', to: '/about' },
-      ],
-      followUps: ['Studio timings', 'Contact numbers', 'How to book?'],
-    };
-  }
-
-  if (/(youtube|yt|video|vlog|channel)/.test(q)) {
-    return {
-      text: `Watch our makeup transformations, hairstyles, and studio looks on our official YouTube channel (${STUDIO.youtubeHandle}).`,
-      actions: [
-        { label: 'Open YouTube Channel', href: STUDIO.youtubeUrl, external: true },
-        { label: 'View Gallery', to: '/gallery' },
-      ],
-      followUps: ['Instagram & Facebook', 'Makeup prices', 'Book an appointment'],
-    };
-  }
-
-  if (/(facebook|fb)/.test(q)) {
-    return {
-      text: `Follow Panchi Beauty Studio on Facebook for our latest client looks, festive updates, and announcements.`,
-      actions: [
-        { label: 'Open Facebook Page', href: STUDIO.facebookUrl, external: true },
-        { label: 'View Gallery', to: '/gallery' },
-      ],
-      followUps: ['YouTube channel', 'Godhra location', 'How to book?'],
-    };
-  }
-
-  if (/(instagram|insta|ig|reel|photo|gallery|portfolio|look|shaadi photo)/.test(q)) {
-    return {
-      text: `Explore our latest looks in the Gallery or follow us on Instagram (${STUDIO.instagramHandle}), YouTube, and Facebook.`,
-      actions: [
-        { label: 'Open Gallery', to: '/gallery' },
-        { label: 'Instagram', href: STUDIO.instagramUrl, external: true },
-        { label: 'YouTube', href: STUDIO.youtubeUrl, external: true },
-        { label: 'Facebook', href: STUDIO.facebookUrl, external: true },
-      ],
-      followUps: ['Makeup prices', 'Reviews & rating', 'Book an appointment'],
-    };
-  }
-
-  if (/(rating|review|star|google|feedback|kaisa|bharosa)/.test(q)) {
-    return {
-      text: `${STUDIO.name} holds a ${STUDIO.googleRating}★ rating on Google. Read verified client experiences or leave your own live review on our Reviews page.`,
-      actions: [{ label: 'Open Reviews', to: '/reviews' }],
-      followUps: ['View Gallery', 'How to book?', 'Makeup prices'],
-    };
-  }
-
-  if (/(invoice|bill|receipt|pdf|pass|booking id|download)/.test(q)) {
-    return {
-      text: `Once you book a Studio Visit, you can view and download your luxury A4 Booking Invoice & Pass anytime from My Bookings (with itemized prices & Booking ID).`,
-      actions: [{ label: 'Go to My Bookings', to: '/my-bookings' }],
-      followUps: ['How to book?', 'Cancel or reschedule', 'Contact numbers'],
-    };
-  }
-
-  if (/(cancel|reschedule|change slot|shift)/.test(q)) {
-    return {
-      text: `You can cancel any pending or confirmed booking directly from My Bookings. To shift your date or slot, call or WhatsApp us on ${STUDIO.phones[0]}.`,
-      actions: [
-        { label: 'My Bookings', to: '/my-bookings' },
-        { label: 'WhatsApp Studio', href: buildWhatsAppUrl('Hello Panchi Beauty Studio! I would like to reschedule my appointment.'), external: true },
-      ],
-      followUps: ['Studio timings', 'How to book?'],
-    };
-  }
-
-  if (/(book|appointment|reserve|schedule|slot|login|signup|kaise book)/.test(q)) {
-    return {
-      text: `Booking takes under 1 minute: Sign in with your email, choose Studio Visit (Godhra) or Long-Distance Wedding, select your services, date & 30-minute slot (10 AM – 8 PM), and confirm. You get an instant Booking ID & pass!`,
-      actions: [
-        { label: 'Book Studio Visit', to: '/booking' },
-        { label: 'Outstation Wedding', to: '/booking?mode=outstation' },
-      ],
-      followUps: ['Studio timings', 'Invoice & Booking Pass', 'Current offers & discounts'],
-    };
-  }
-
-  if (/(contact|phone|call|number|whatsapp|email|mail|baat)/.test(q)) {
-    return {
-      text: `Reach us directly on Phone / WhatsApp at +91 ${STUDIO.phones[0]}, or email ${STUDIO.email}. We respond quickly for appointments and wedding inquiries.`,
-      actions: [
-        { label: `Call +91 ${STUDIO.phones[0]}`, href: `tel:+91${STUDIO.phones[0]}`, external: true },
-        { label: 'Chat on WhatsApp', href: buildWhatsAppUrl(), external: true },
-      ],
-      followUps: ['Godhra location', 'Studio timings', 'Outstation wedding'],
-    };
-  }
-
-  // Try direct fuzzy match across ALL live services (including custom services & discounts)
-  const matchedServices = searchMatchingServices(raw, allServices, 4);
-  if (matchedServices.length > 0) {
-    return {
-      text: `Here ${matchedServices.length === 1 ? 'is the best matching service' : `are ${matchedServices.length} matching services`} from our live menu (starting rates shown):`,
-      services: matchedServices,
-      actions: [{ label: 'See Full Menu', to: '/services' }],
-      followUps: ['Current offers & discounts', 'How to book?', 'Outstation wedding'],
-    };
-  }
-
-  if (/(makeup|make up|party|hd|glam|shaadi|wedding|engagement|sangeet|reception)/.test(q)) {
-    const items = allServices.filter((s) => s.category === 'Makeup').slice(0, 4);
-    return {
-      text: `Our Makeup studio menu includes long-wear, camera-ready finishes using genuine professional products. For Outstation wedding bookings, please call or use the Long-Distance option.`,
-      services: items,
-      actions: [
-        { label: 'Outstation Wedding', to: '/booking?mode=outstation' },
-        { label: 'View All Services', to: '/services' },
-      ],
-      followUps: ['Outstation wedding', 'Hair services', 'Facials & skin care'],
-    };
-  }
-
-  if (/(men|groom|beard|shave|ladka|boy)/.test(q)) {
-    const items = allServices.filter((s) => s.category === "Men's Grooming").slice(0, 4);
-    return {
-      text: `Popular Men's Grooming services at ${STUDIO.name} (starting rates):`,
-      services: items,
-      actions: [{ label: 'Browse All Services', to: '/services' }],
-      followUps: ['Facials & skin care', 'Studio timings', 'How to book?'],
-    };
-  }
-
-  if (/(hair|baal|keratin|colour|color|highlight|balayage|mehndi|henna|blow|cut|straight|spa)/.test(q)) {
-    const items = allServices
-      .filter((s) => s.category === 'Hair Services')
-      .filter((s) => /cut|keratin|balayage|blow/i.test(s.name))
-      .slice(0, 4);
-    return {
-      text: `We offer ${
-        allServices.filter((s) => s.category === 'Hair Services').length
-      } Hair Services including cutting, styling, L'Oreal colours, highlights & keratin:`,
-      services: items.length > 0 ? items : allServices.filter((s) => s.category === 'Hair Services').slice(0, 4),
-      actions: [{ label: 'All Hair Services', to: '/services' }],
-      followUps: ['Makeup prices', 'Current offers & discounts', 'How to book?'],
-    };
-  }
-
-  if (/(facial|skin|glow|korean|o3|casmara|gold|cleanup|clean up|chehra)/.test(q)) {
-    const items = allServices
-      .filter((s) => s.category === 'Facials & Skin Care (Women)')
-      .filter((s) => /clean|korean glass|o3\+ wedding|24k gold/i.test(s.name))
-      .slice(0, 4);
-    return {
-      text: `From everyday Hydration Clean Up to Korean Glass Skin, O3+ Glow & 24K Gold luxury facials:`,
-      services: items.length > 0 ? items : allServices.filter((s) => s.category === 'Facials & Skin Care (Women)').slice(0, 4),
-      actions: [{ label: 'All Facials & Skin Care', to: '/services' }],
-      followUps: ['Bleach & D-Tan', 'Makeup prices', 'How to book?'],
-    };
-  }
-
-  if (/(nail|manicure|pedicure|extension|gel polish|nakhun)/.test(q)) {
-    const items = allServices
-      .filter((s) => s.category === 'Nails (Women)' || s.category === 'Manicure & Pedicure')
-      .slice(0, 4);
-    return {
-      text: `Popular Nail Art, Extensions, Manicure & Pedicure services:`,
-      services: items,
-      actions: [{ label: 'Explore Nails & Spa', to: '/services' }],
-      followUps: ['Waxing rates', 'Makeup prices', 'How to book?'],
-    };
-  }
-
-  if (/(wax|bleach|dtan|d-tan|body|tan|polish)/.test(q)) {
-    const items = allServices
-      .filter((s) => s.category === 'Bleach / D-Tan / Body' || s.category === 'Waxing')
-      .slice(0, 4);
-    return {
-      text: `Hygienic Bleach, D-Tan Body Polish & Waxing treatments:`,
-      services: items,
-      actions: [{ label: 'See Full Menu', to: '/services' }],
-      followUps: ['Facials & skin care', 'Nails & Spa', 'How to book?'],
-    };
-  }
-
-  if (/(price|cost|rate|menu|list|kitna|bhao|popular|all)/.test(q)) {
-    const featured = allServices.filter((s) => s.featured).slice(0, 4);
-    return {
-      text: `We offer ${allServices.length} live services across ${SERVICE_CATEGORIES.length} categories starting from ₹100 onwards. Tap the Rates tab to search every service or Estimate tab to calculate your combo total!`,
-      services: featured,
-      actions: [{ label: 'Open Full Services Menu', to: '/services' }],
-      followUps: ['Current offers & discounts', 'Makeup prices', 'Outstation wedding'],
-    };
-  }
-
-  if (/(hi|hello|hey|namaste|kem cho|hii|hy)/.test(q)) {
-    return {
-      text: `Namaste! I'm your smart studio concierge at ${STUDIO.name}. Ask me in English or Hinglish about prices, offers, timings, Godhra location, Outstation weddings, or tap Rates / Estimate above.`,
-      followUps: ['Current offers & discounts', 'Makeup prices', 'Outstation wedding'],
-    };
-  }
-
-  return {
-    text: `I couldn't find an exact match for "${raw}". Try searching a service name (like "keratin", "korean facial", "nails"), ask about timings / offers / outstation bookings, or switch to the Rates tab to filter all ${allServices.length} services.`,
-    actions: [
-      { label: 'Browse All Services', to: '/services' },
-      { label: 'Ask on WhatsApp', href: buildWhatsAppUrl(`Hello Panchi Beauty Studio! I have a question: ${raw}`), external: true },
-    ],
-    followUps: ['Current offers & discounts', 'Studio timings', 'Contact numbers'],
-  };
 }
 
 function createWelcomeMessage(serviceCount: number, offerCount: number): ChatMessage {
@@ -500,18 +198,21 @@ function createWelcomeMessage(serviceCount: number, offerCount: number): ChatMes
   return {
     id: 1,
     sender: 'bot',
-    text: `Namaste! Welcome to ${STUDIO.name} (${STUDIO.googleRating}★ Google). Ask me anything in English or Hinglish across ${serviceCount} live services.${offerNote}`,
-    followUps: offerCount > 0
-      ? ['Current offers & discounts', 'Makeup prices', 'Outstation wedding']
-      : ['Makeup prices', 'Studio timings', 'Outstation wedding'],
+    text: `Namaste! Welcome to ${STUDIO.name} (${STUDIO.googleRating}★ Google). Ask me anything in ANY language — English, हिन्दी, Hinglish, ગુજરાતી, Gujlish, मराठी & more — across ${serviceCount} live services.${offerNote}`,
+    followUps:
+      offerCount > 0
+        ? ['Current offers & discounts', 'Makeup rates batao', 'સ્ટુડિયો ટાઇમિંગ શું છે?']
+        : ['Makeup prices', 'Studio timings', 'Outstation wedding'],
     timestamp: getNowClock(),
   };
 }
 
 export function AIChatButton() {
   const { services } = useServices();
+  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<WidgetTab>('chat');
+  const [language, setLanguage] = useState<string>('auto');
   const [input, setInput] = useState('');
   const [typing, setTyping] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
@@ -523,7 +224,11 @@ export function AIChatButton() {
 
   const listRef = useRef<HTMLDivElement>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
-  const typingTimerRef = useRef<number | null>(null);
+  const userEmail = user?.email?.trim() || '';
+  const userName =
+    user?.user_metadata && typeof user.user_metadata.full_name === 'string'
+      ? user.user_metadata.full_name.trim()
+      : '';
 
   const speechSupported = useMemo(() => Boolean(getSpeechRecognitionCtor()), []);
   const istInfo = useMemo(() => getISTTimeInfo(), [open]);
@@ -548,7 +253,6 @@ export function AIChatButton() {
 
   useEffect(() => {
     return () => {
-      if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
       recognitionRef.current?.stop();
     };
   }, []);
@@ -562,13 +266,20 @@ export function AIChatButton() {
     }, 45);
   };
 
-  const sendQuestion = (question: string) => {
+  const sendQuestion = async (question: string) => {
     const trimmed = question.trim();
-    if (!trimmed) return;
+    if (!trimmed || typing) return;
     if (tab !== 'chat') setTab('chat');
-    if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
 
     const now = Date.now();
+    const recentHistory = messages
+      .filter((m) => m.id !== 1 && !m.isError)
+      .slice(-8)
+      .map((m) => ({
+        role: m.sender === 'user' ? ('user' as const) : ('assistant' as const),
+        text: m.text,
+      }));
+
     setMessages((prev) => [
       ...prev,
       { id: now, sender: 'user', text: trimmed, timestamp: getNowClock() },
@@ -577,29 +288,108 @@ export function AIChatButton() {
     setTyping(true);
     scrollToBottom();
 
-    typingTimerRef.current = window.setTimeout(() => {
-      const reply = buildSmartReply(trimmed, services);
+    try {
+      const compactServices = services.slice(0, 150).map((s) => ({
+        id: s.id,
+        name: s.name,
+        category: s.category,
+        price: s.price,
+        originalPrice: s.originalPrice,
+        discountPercent: s.discountPercent,
+        description: s.description,
+      }));
+
+      const resp = await fetch('/api/ai-help', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          message: trimmed,
+          history: recentHistory,
+          language,
+          userEmail: userEmail || undefined,
+          userName: userName || undefined,
+          services: compactServices,
+        }),
+      });
+
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          resp.status === 404
+            ? 'AI Help API (/api/ai-help) is not available on this preview host. Deploy to Vercel to chat live in any language.'
+            : `AI Help API returned HTTP ${resp.status}. Please try again after deploying to Vercel.`
+        );
+      }
+
+      const data = (await resp.json().catch(() => ({}))) as {
+        reply?: string;
+        matchedServiceIds?: string[];
+        suggestedActions?: string[];
+        followUps?: string[];
+        error?: string;
+      };
+
+      if (!resp.ok || !data.reply) {
+        throw new Error(data.error || 'Unable to get an AI response right now.');
+      }
+
+      const matchedServices = (data.matchedServiceIds || [])
+        .map((id) => services.find((s) => s.id === id))
+        .filter((s): s is StudioService => Boolean(s));
+
+      const mappedActions = (data.suggestedActions || [])
+        .map((k) => mapActionKeyToChatAction(k))
+        .filter((a): a is ChatAction => Boolean(a));
+
       setMessages((prev) => [
         ...prev,
         {
           id: now + 1,
           sender: 'bot',
-          ...reply,
+          text: data.reply!,
+          services: matchedServices.length > 0 ? matchedServices : undefined,
+          actions: mappedActions.length > 0 ? mappedActions : undefined,
+          followUps: data.followUps && data.followUps.length > 0 ? data.followUps : undefined,
           timestamp: getNowClock(),
         },
       ]);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to reach the AI assistant right now.';
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: now + 1,
+          sender: 'bot',
+          text: msg,
+          isError: true,
+          actions: [
+            {
+              label: 'Ask on WhatsApp',
+              href: buildWhatsAppUrl(`Hello Panchi Beauty Studio! I have a question: ${trimmed}`),
+              external: true,
+            },
+            {
+              label: `Call +91 ${STUDIO.phones[0]}`,
+              href: `tel:+91${STUDIO.phones[0]}`,
+              external: true,
+            },
+          ],
+          timestamp: getNowClock(),
+        },
+      ]);
+    } finally {
       setTyping(false);
       scrollToBottom();
-    }, 280);
+    }
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    sendQuestion(input);
+    void sendQuestion(input);
   };
 
   const handleReset = () => {
-    if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
     setTyping(false);
     setInput('');
     setMessages([createWelcomeMessage(services.length, discountedServices.length)]);
@@ -625,14 +415,15 @@ export function AIChatButton() {
     if (!Ctor) return;
     try {
       const rec = new Ctor();
-      rec.lang = 'en-IN';
+      const langOpt = LANGUAGE_OPTIONS.find((l) => l.code === language);
+      rec.lang = langOpt?.speechLang || 'en-IN';
       rec.interimResults = false;
       rec.maxAlternatives = 1;
       rec.onresult = (event) => {
         const transcript = event.results?.[0]?.[0]?.transcript?.trim();
         if (transcript) {
           setInput(transcript);
-          sendQuestion(transcript);
+          void sendQuestion(transcript);
         }
       };
       rec.onerror = () => setListening(false);
@@ -845,6 +636,37 @@ export function AIChatButton() {
               </div>
             </div>
 
+            {/* Persistent Signed-In Email Bar */}
+            <div className="px-3.5 py-2 bg-[#F3EAE3] border-b border-[#E5D5C5] flex items-center justify-between gap-2 shrink-0 text-[11px]">
+              {userEmail ? (
+                <Link
+                  to="/my-bookings"
+                  onClick={() => setOpen(false)}
+                  title={userEmail}
+                  className="flex items-center gap-1.5 min-w-0 text-[#3B2624] hover:text-[#4D1524] transition-colors"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+                  <Mail className="w-3 h-3 text-[#875F1E] shrink-0" />
+                  <span className="text-[#6B5650] shrink-0">Logged in:</span>
+                  <span className="font-semibold text-[#241C1B] truncate">{userEmail}</span>
+                </Link>
+              ) : (
+                <>
+                  <span className="flex items-center gap-1.5 text-[#6B5650] truncate">
+                    <span className="w-2 h-2 rounded-full bg-[#B5A194] shrink-0" />
+                    <span>Not signed in</span>
+                  </span>
+                  <Link
+                    to="/login"
+                    onClick={() => setOpen(false)}
+                    className="font-semibold text-[#4D1524] underline underline-offset-2 shrink-0"
+                  >
+                    Sign In
+                  </Link>
+                </>
+              )}
+            </div>
+
             {/* TAB 1: SMART CHAT */}
             {tab === 'chat' && (
               <>
@@ -864,7 +686,9 @@ export function AIChatButton() {
                         className={`max-w-[90%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm ${
                           msg.sender === 'user'
                             ? 'bg-gradient-to-br from-[#6E2937] to-[#5B1F2D] text-white rounded-br-sm'
-                            : 'bg-white border border-[#E5D7C6] text-[#181312] rounded-bl-sm'
+                            : msg.isError
+                              ? 'bg-[#FFF5F5] border border-[#F5C2C7] text-[#7A1E32] rounded-bl-sm'
+                              : 'bg-white border border-[#E5D7C6] text-[#181312] rounded-bl-sm'
                         }`}
                       >
                         <p className="whitespace-pre-line">{msg.text}</p>
@@ -1019,6 +843,26 @@ export function AIChatButton() {
                   ))}
                 </div>
 
+                {/* Language Selector Bar */}
+                <div className="px-3 py-1.5 bg-[#FAF7F2] border-t border-[#ECE1D4] flex items-center justify-between gap-2 shrink-0">
+                  <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#5F4F4D]">
+                    <Globe className="w-3 h-3 text-[#875F1E]" />
+                    <span>Reply language</span>
+                  </span>
+                  <select
+                    aria-label="Choose AI reply language"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="text-[11px] font-medium text-[#241C1B] bg-white border border-[#DECDBE] rounded-lg px-2 py-1 focus:outline-none focus:border-[#5B1F2D] cursor-pointer"
+                  >
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
                 {/* Input Bar */}
                 <form
                   onSubmit={handleSubmit}
@@ -1028,7 +872,7 @@ export function AIChatButton() {
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder="Ask in English / Hinglish..."
+                    placeholder="Ask in any language (हिन्दी / ગુજરાતી / English)..."
                     aria-label="Ask Panchi AI Concierge"
                     className="flex-1 text-xs px-3 py-2 rounded-xl border border-[#DFCFC0] bg-[#FAF7F2] text-[#181312] placeholder:text-[#96867E] focus:outline-none focus:border-[#5B1F2D]"
                   />
@@ -1049,8 +893,9 @@ export function AIChatButton() {
                   )}
                   <button
                     type="submit"
+                    disabled={typing}
                     aria-label="Send message"
-                    className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-[#6E2937] to-[#5B1F2D] text-white hover:brightness-110 transition-all shrink-0 cursor-pointer"
+                    className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-[#6E2937] to-[#5B1F2D] text-white hover:brightness-110 transition-all shrink-0 cursor-pointer disabled:opacity-60"
                   >
                     <Send className="w-4 h-4" />
                   </button>
