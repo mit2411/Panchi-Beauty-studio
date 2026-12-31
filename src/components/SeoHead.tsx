@@ -54,6 +54,16 @@ const ROUTE_SEO: Record<string, RouteSeoMeta> = {
     description: 'Verify appointments and manage bookings at Panchi Beauty Studio.',
     robots: 'noindex, nofollow',
   },
+  '/database': {
+    title: 'Database Portal – Panchi Beauty Studio',
+    description: 'Private owner management portal for Panchi Beauty Studio.',
+    robots: 'noindex, nofollow',
+  },
+  '/reset-password': {
+    title: 'Reset Password – Panchi Beauty Studio',
+    description: 'Reset your Panchi Beauty Studio account password.',
+    robots: 'noindex, nofollow',
+  },
 };
 
 function upsertMeta(attr: 'name' | 'property', key: string, content: string) {
@@ -86,7 +96,9 @@ export function SeoHead() {
 
     upsertMeta('name', 'description', meta.description);
     upsertMeta('name', 'robots', meta.robots ?? 'index, follow');
+    upsertMeta('name', 'application-name', STUDIO.name);
 
+    upsertMeta('property', 'og:site_name', STUDIO.name);
     upsertMeta('property', 'og:url', currentUrl);
     upsertMeta('property', 'og:title', meta.title);
     upsertMeta('property', 'og:description', meta.description);
