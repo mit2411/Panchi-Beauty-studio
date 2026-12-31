@@ -35,7 +35,8 @@ import {
   formatINR,
   getTodayISO,
 } from '../lib/constants';
-import { SERVICES, StudioService, getServicesByCategory } from '../lib/services';
+import { StudioService } from '../lib/services';
+import { useServices } from '../contexts/ServicesContext';
 import {
   DISTANCE_TIERS,
   DistanceTierId,
@@ -61,6 +62,7 @@ type BookingMode = 'studio' | 'outstation';
 export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {}) {
   const { user, session } = useAuth();
   const { showToast } = useToast();
+  const { services: liveServices, groupedServices } = useServices();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialMode: BookingMode =
@@ -70,16 +72,15 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
 
   const initialServiceId = useMemo(() => {
     const requested = searchParams.get('service');
-    if (requested && SERVICES.some((s) => s.id === requested)) {
+    if (requested && liveServices.some((s) => s.id === requested)) {
       return requested;
     }
     return 'luxe-glam-up-makeup-women';
-  }, [searchParams]);
+  }, [searchParams, liveServices]);
 
-  const groupedServices = useMemo(() => getServicesByCategory(), []);
   const makeupServices = useMemo(
-    () => SERVICES.filter((s) => s.category === 'Makeup'),
-    []
+    () => liveServices.filter((s) => s.category === 'Makeup'),
+    [liveServices]
   );
   const minDate = getTodayISO();
 
@@ -145,7 +146,15 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
     } else if (paramMode === 'studio') {
       setMode('studio');
     }
-  }, [searchParams]);
+    const requested = searchParams.get('service');
+    if (requested && liveServices.some((s) => s.id === requested)) {
+      setSelectedServiceIds((prev) =>
+        prev.length === 1 && prev[0] === 'luxe-glam-up-makeup-women' && requested !== prev[0]
+          ? [requested]
+          : prev
+      );
+    }
+  }, [searchParams, liveServices]);
 
   const handleModeSwitch = (nextMode: BookingMode) => {
     setMode(nextMode);
@@ -169,12 +178,12 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
 
   const selectedServices: StudioService[] = useMemo(() => {
     const mapped = selectedServiceIds
-      .map((id) => SERVICES.find((s) => s.id === id))
+      .map((id) => liveServices.find((s) => s.id === id))
       .filter((s): s is StudioService => Boolean(s));
     return mapped;
-  }, [selectedServiceIds]);
+  }, [selectedServiceIds, liveServices]);
 
-  const primaryService = selectedServices[0] || SERVICES[0];
+  const primaryService = selectedServices[0] || liveServices[0];
 
   const totalStudioPrice = useMemo(
     () => calculateServicesTotal(selectedServices),
@@ -183,7 +192,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
 
   const visibleServices = useMemo(() => {
     const q = serviceSearch.trim().toLowerCase();
-    return SERVICES.filter((svc) => {
+    return liveServices.filter((svc) => {
       if (serviceCategory !== 'All' && svc.category !== serviceCategory) {
         return false;
       }
@@ -194,7 +203,7 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
         svc.description.toLowerCase().includes(q)
       );
     });
-  }, [serviceCategory, serviceSearch]);
+  }, [serviceCategory, serviceSearch, liveServices]);
 
   const toggleService = (id: string) => {
     setSelectedServiceIds((prev) =>

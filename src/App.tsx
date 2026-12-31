@@ -3,10 +3,12 @@ import { BrowserRouter, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { ToastProvider } from './contexts/ToastContext';
+import { ServicesProvider } from './contexts/ServicesContext';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { SeoHead } from './components/SeoHead';
+import { ContentProtection } from './components/ContentProtection';
 import { AIChatButton } from './components/AIChatButton';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { HomePage } from './pages/HomePage';
@@ -101,21 +103,24 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <ErrorBoundary>
         <AuthProvider>
-          <ToastProvider>
-            <BrowserRouter>
-              <SeoHead />
-              <ScrollToTop />
-              <RecoveryRedirect />
-              <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#241C1B]">
-                <Navbar />
-                <main className="flex-1">
-                  <AnimatedRoutes />
-                </main>
-                <Footer />
-                <AIChatButton />
-              </div>
-            </BrowserRouter>
-          </ToastProvider>
+          <ServicesProvider>
+            <ToastProvider>
+              <BrowserRouter>
+                <SeoHead />
+                <ContentProtection />
+                <ScrollToTop />
+                <RecoveryRedirect />
+                <div className="min-h-screen flex flex-col bg-[#FAF7F2] text-[#241C1B]">
+                  <Navbar />
+                  <main className="flex-1">
+                    <AnimatedRoutes />
+                  </main>
+                  <Footer />
+                  <AIChatButton />
+                </div>
+              </BrowserRouter>
+            </ToastProvider>
+          </ServicesProvider>
         </AuthProvider>
       </ErrorBoundary>
     </MotionConfig>

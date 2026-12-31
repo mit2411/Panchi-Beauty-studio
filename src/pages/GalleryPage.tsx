@@ -1,5 +1,5 @@
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   X,
@@ -40,6 +40,7 @@ interface QueuedPhoto {
 
 export function GalleryPage() {
   const { showToast } = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
 
   const [items, setItems] = useState<GalleryItem[]>(DEFAULT_GALLERY_ITEMS);
   const [filter, setFilter] = useState<GalleryFilter>('All');
@@ -82,6 +83,19 @@ export function GalleryPage() {
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (searchParams.get('manage') === '1') {
+      if (!managerToken) {
+        setUnlockError('');
+        setGalleryPassword('');
+        setShowLockModal(true);
+      }
+      const next = new URLSearchParams(searchParams);
+      next.delete('manage');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams, managerToken]);
 
   const visibleItems = useMemo(
     () => (filter === 'All' ? items : items.filter((item) => item.category === filter)),
@@ -304,28 +318,6 @@ export function GalleryPage() {
               festive glam, and behind-the-scenes moments at {STUDIO.name}, Godhra.
             </p>
           </div>
-
-          <button
-            type="button"
-            onClick={handleOpenManager}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium rounded-md border transition-colors cursor-pointer shrink-0 self-start sm:self-auto ${
-              managerToken
-                ? 'bg-[#181312] text-[#D9B97D] border-[#C7A76C]'
-                : 'bg-white text-[#241C1B] border-[#D9C49C] hover:border-[#8C3949] hover:bg-[#F9F1F2]'
-            }`}
-          >
-            {managerToken ? (
-              <>
-                <Unlock className="w-3.5 h-3.5" />
-                <span>Lock Gallery Manager</span>
-              </>
-            ) : (
-              <>
-                <Lock className="w-3.5 h-3.5 text-[#A68246]" />
-                <span>Manage Photos</span>
-              </>
-            )}
-          </button>
         </motion.div>
       </section>
 
@@ -354,7 +346,8 @@ export function GalleryPage() {
                   </p>
                 </div>
 
-                <div className="inline-flex p-1 bg-[#FAF7F2] border border-[#E7DCD6] rounded-md self-start">
+                <div className="flex flex-wrap items-center gap-2 self-start">
+                  <div className="inline-flex p-1 bg-[#FAF7F2] border border-[#E7DCD6] rounded-md">
                   <button
                     type="button"
                     onClick={() => setUploadMode('files')}
@@ -378,6 +371,15 @@ export function GalleryPage() {
                   >
                     <Link2 className="w-3.5 h-3.5" />
                     <span>Paste Photo URL</span>
+                  </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenManager}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border border-[#C7A76C] bg-[#181312] text-[#D9B97D] hover:bg-[#2A201E] transition-colors cursor-pointer"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>Lock</span>
                   </button>
                 </div>
               </div>

@@ -5,10 +5,14 @@ export const STUDIO = {
   logo: '/assets/aistudio/123_b55fc1ce.jpeg',
   googleRating: 4.3,
   phones: ['8511284869'] as const,
+  whatsappNumber: '918511284869',
   email: 'panchibridalstudio@gmail.com',
   instagramUrl:
     'https://www.instagram.com/yogu_makeup__artist?utm_source=ig_web_button_share_sheet&knvt=ZDNlZDc0MzIxNw==',
   instagramHandle: '@yogu_makeup__artist',
+  youtubeUrl: 'https://www.youtube.com/@panchybeautystudiogodhra5800',
+  youtubeHandle: '@panchybeautystudiogodhra5800',
+  facebookUrl: 'https://www.facebook.com/profile.php?id=61573237601388&sk=about',
   address:
     'Panchi Beauty Studio, 1 423 1, Shala Pol, Kachhiyawad, Godhra, Godhra-389001, Gujarat',
   timings: 'Open Daily · 10:00 AM – 8:00 PM',
@@ -97,6 +101,12 @@ export function formatINR(amount: number): string {
   const numeric = Number(amount);
   const safe = Number.isFinite(numeric) && numeric > 0 ? numeric : 0;
   return `₹${safe.toLocaleString('en-IN')}`;
+}
+
+export function buildWhatsAppUrl(
+  message = 'Hello Panchi Beauty Studio! I would like to book an appointment or inquire about services.'
+): string {
+  return `https://wa.me/${STUDIO.whatsappNumber}?text=${encodeURIComponent(message)}`;
 }
 
 export function getTodayISO(): string {

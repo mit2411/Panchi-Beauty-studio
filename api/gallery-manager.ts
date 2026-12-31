@@ -438,10 +438,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           'Gallery password is not set yet. Add GALLERY_PASSWORD in Vercel → Settings → Environment Variables and redeploy.',
       });
     }
-    if (!timingSafeCompare(submittedPassword, cfg.galleryPassword)) {
+    const matches =
+      timingSafeCompare(submittedPassword, cfg.galleryPassword) ||
+      timingSafeCompare(submittedPassword.trim(), cfg.galleryPassword);
+    if (!matches) {
       return res.status(401).json({
         ok: false,
-        error: 'Incorrect Gallery Password.',
+        error:
+          'Incorrect Gallery Password. Enter the exact GALLERY_PASSWORD saved in Vercel → Settings → Environment Variables.',
       });
     }
     const token = signGalleryToken(cfg.hmacKey);

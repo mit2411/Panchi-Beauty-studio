@@ -8,13 +8,14 @@ import {
   Instagram,
   Mail,
   MapPin,
+  MessageCircle,
   Phone,
   ShieldCheck,
   Sparkles,
   Star,
 } from 'lucide-react';
 import { StudioImage } from '../components/StudioImage';
-import { STUDIO } from '../lib/constants';
+import { STUDIO, buildWhatsAppUrl } from '../lib/constants';
 import { SERVICES } from '../lib/services';
 
 const PILLARS = [
@@ -247,6 +248,21 @@ export function AboutPage() {
                       </span>
                     ))}
                   </p>
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <MessageCircle className="w-4 h-4 mt-1 text-[#1F6E43] shrink-0" />
+                <div>
+                  <p className="font-medium text-[#241C1B]">WhatsApp</p>
+                  <a
+                    href={buildWhatsAppUrl()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    data-allow-copy="true"
+                    className="text-[#1F6E43] font-medium hover:underline tabular-nums"
+                  >
+                    Chat on WhatsApp (+91 {STUDIO.phones[0]})
+                  </a>
                 </div>
               </div>
               <div className="flex items-start gap-3">

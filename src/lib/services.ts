@@ -4,6 +4,10 @@ export interface StudioService {
   category: ServiceCategory;
   name: string;
   price: number;
+  originalPrice?: number;
+  discountPercent?: number;
+  discountLabel?: string;
+  isCustom?: boolean;
   description: string;
   featured?: boolean;
   image?: string;

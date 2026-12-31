@@ -9,6 +9,7 @@ import {
   Instagram,
   Mail,
   MapPin,
+  MessageCircle,
   Navigation,
   Phone,
   ShieldCheck,
@@ -16,7 +17,7 @@ import {
   Star,
 } from 'lucide-react';
 import { StudioImage } from '../components/StudioImage';
-import { STUDIO, formatINR } from '../lib/constants';
+import { STUDIO, buildWhatsAppUrl, formatINR } from '../lib/constants';
 import { FEATURED_SERVICES, SERVICES } from '../lib/services';
 import { ReviewRecord, fetchReviews, subscribeToReviews } from '../lib/reviews';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -756,7 +757,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div>
+            <div className="flex flex-wrap items-center gap-3">
               <Link
                 to="/booking"
                 className="inline-flex items-center gap-2 px-7 py-3 text-sm font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] transition-colors shadow-xs"
@@ -764,6 +765,15 @@ export function HomePage() {
                 <span>Reserve an Appointment</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
+              <a
+                href={buildWhatsAppUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#1F6E43] rounded-md hover:bg-[#195936] transition-colors shadow-xs"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>WhatsApp</span>
+              </a>
             </div>
           </motion.div>
 
