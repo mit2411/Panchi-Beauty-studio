@@ -168,16 +168,76 @@ function buildCatalogSummary(services: CompactService[]): string {
   return `Active Live Offers Count: ${discounted.length}\nTotal Services: ${services.length}\n${lines.join('\n')}`;
 }
 
+function cleanApiKey(raw: string | undefined): string {
+  let val = (raw || '')
+    .replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '')
+    .trim();
+  // Strip accidental "GEMINI_API_KEY=..." prefix if pasted into the value field
+  val = val.replace(/^(GEMINI_API_KEY|GOOGLE_API_KEY)\s*=\s*/i, '').trim();
+  // Strip wrapping quotes or backticks
+  while (
+    val.length >= 2 &&
+    ((val.startsWith('"') && val.endsWith('"')) ||
+      (val.startsWith("'") && val.endsWith("'")) ||
+      (val.startsWith('`') && val.endsWith('`')))
+  ) {
+    val = val.slice(1, -1).trim();
+  }
+  return val.replace(/\s+/g, '');
+}
+
+function redactSecrets(text: string): string {
+  return text
+    .replace(/AIza[0-9A-Za-z_-]{6,}/g, '[redacted-key]')
+    .replace(/AQ\.[0-9A-Za-z_-]{6,}/g, '[redacted-key]')
+    .replace(/(key=)[^&\s"']+/gi, '$1[redacted]');
+}
+
+function extractApiErrorDetail(err: unknown): { status: number | null; message: string } {
+  const errObj = (err && typeof err === 'object' ? err : {}) as Record<string, unknown>;
+  const directStatus = typeof errObj.status === 'number' ? errObj.status : null;
+  let rawMessage =
+    err instanceof Error ? err.message : typeof errObj.message === 'string' ? errObj.message : String(err ?? 'AI service error');
+
+  // Unwrap JSON error envelopes thrown inside message strings
+  const trimmed = rawMessage.trim();
+  if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const parsed = JSON.parse(trimmed) as { error?: { code?: number; status?: string; message?: string } };
+      if (parsed?.error?.message) {
+        const prefix = parsed.error.status ? `${parsed.error.status}: ` : '';
+        rawMessage = `${prefix}${parsed.error.message}`;
+        const code = typeof parsed.error.code === 'number' ? parsed.error.code : directStatus;
+        return { status: code ?? null, message: redactSecrets(rawMessage).slice(0, 220) };
+      }
+    } catch {
+      // Keep original rawMessage
+    }
+  }
+
+  return { status: directStatus, message: redactSecrets(rawMessage).slice(0, 220) };
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const rawPrimary = process.env.GEMINI_API_KEY;
+  const rawFallback = process.env.GOOGLE_API_KEY;
+  const keyEnvName = cleanApiKey(rawPrimary) ? 'GEMINI_API_KEY' : 'GOOGLE_API_KEY';
+  const apiKey = cleanApiKey(rawPrimary) || cleanApiKey(rawFallback);
+
   if (!apiKey) {
     return res.status(503).json({
       error:
-        'AI assistant is not configured on this server yet. Please ask the studio owner to check the Gemini API key in Settings > Secrets or Vercel Environment Variables.',
+        'AI assistant is not configured on this server yet. Please add GEMINI_API_KEY in Vercel Environment Variables (or Settings > Secrets) and redeploy.',
+    });
+  }
+
+  if (/^(your|replace|example|paste|test|dummy)/i.test(apiKey) || apiKey.length < 20) {
+    return res.status(502).json({
+      error: `${keyEnvName} looks like an incomplete or placeholder value. Please paste the full key from Google AI Studio (no quotes or spaces), save, and redeploy.`,
     });
   }
 
@@ -260,22 +320,15 @@ Return strict JSON matching the provided schema:
 - "followUps": 2 to 3 short, natural follow-up question chips (max 5 words each) written in the EXACT same language/script as "reply".
 `.trim();
 
-  const transcriptParts: Array<{
-    type: 'user_input' | 'model_output';
-    content: Array<{ type: 'text'; text: string }>;
-  }> = [];
-
-  for (const h of history) {
-    transcriptParts.push({
-      type: h.role === 'user' ? 'user_input' : 'model_output',
-      content: [{ type: 'text', text: h.text }],
-    });
-  }
-
-  transcriptParts.push({
-    type: 'user_input',
-    content: [{ type: 'text', text: message }],
-  });
+  const interactionInput =
+    history.length > 0
+      ? [
+          'Recent conversation context:',
+          ...history.map((h) => `${h.role === 'user' ? 'Customer' : 'Concierge'}: ${h.text}`),
+          '',
+          `Customer's latest message: ${message}`,
+        ].join('\n')
+      : message;
 
   try {
     const ai = new GoogleGenAI({
@@ -283,38 +336,54 @@ Return strict JSON matching the provided schema:
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-helium',
-      input: transcriptParts,
-      system_instruction: systemInstruction,
-      generation_config: {
-        thinking_level: 'low',
-      },
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: {
-          type: 'object',
-          properties: {
-            reply: { type: 'string' },
-            matchedServiceIds: {
-              type: 'array',
-              items: { type: 'string' },
-            },
-            suggestedActions: {
-              type: 'array',
-              items: { type: 'string' },
-            },
-            followUps: {
-              type: 'array',
-              items: { type: 'string' },
-            },
-          },
-          required: ['reply', 'matchedServiceIds', 'suggestedActions', 'followUps'],
+    const createRequest = () =>
+      ai.interactions.create({
+        model: 'gemini-helium',
+        input: interactionInput,
+        system_instruction: systemInstruction,
+        generation_config: {
+          thinking_level: 'low',
         },
-      },
-      store: false,
-    });
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              reply: { type: 'string' },
+              matchedServiceIds: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+              suggestedActions: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+              followUps: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+            },
+            required: ['reply', 'matchedServiceIds', 'suggestedActions', 'followUps'],
+          },
+        },
+        store: false,
+      });
+
+    let interaction;
+    try {
+      interaction = await createRequest();
+    } catch (firstErr) {
+      const { status, message: firstMsg } = extractApiErrorDetail(firstErr);
+      const isTransient =
+        status === 500 ||
+        status === 503 ||
+        status === 504 ||
+        /unavailable|deadline_exceeded|internal|timeout/i.test(firstMsg);
+      if (!isTransient) throw firstErr;
+      await new Promise((resolve) => setTimeout(resolve, 650));
+      interaction = await createRequest();
+    }
 
     const rawText = (interaction.output_text || '').trim();
     if (!rawText) {
@@ -383,20 +452,53 @@ Return strict JSON matching the provided schema:
       followUps,
     });
   } catch (err) {
-    const errMsg = err instanceof Error ? err.message : 'AI service error';
-    const lower = errMsg.toLowerCase();
-    if (lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
+    const { status, message: detail } = extractApiErrorDetail(err);
+    const lower = detail.toLowerCase();
+
+    if (status === 429 || lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
       return res.status(429).json({
-        error: 'AI assistant is busy right now (rate limit reached). Please try again in a moment.',
+        error: `AI quota/rate limit reached. Please try again shortly or check billing/quota for ${keyEnvName} in Google AI Studio. (${detail})`,
       });
     }
-    if (lower.includes('403') || lower.includes('api_key_invalid') || lower.includes('permission_denied')) {
+
+    if (lower.includes('reported as leaked')) {
       return res.status(502).json({
-        error: 'AI service key could not be verified. Please check GEMINI_API_KEY in Settings > Secrets.',
+        error: `Google disabled this ${keyEnvName} because it was reported as leaked. Generate a fresh key in Google AI Studio, update ${keyEnvName} in Vercel Environment Variables, and redeploy.`,
       });
     }
+
+    if (lower.includes('api_key_http_referrer_blocked') || lower.includes('referer')) {
+      return res.status(502).json({
+        error: `${keyEnvName} has HTTP Referrer (website) restrictions enabled, which blocks server calls from Vercel. Set Application Restrictions to "None" in Google Cloud Console (or use a fresh unrestricted AI Studio key) and redeploy.`,
+      });
+    }
+
+    if (lower.includes('service_disabled') || lower.includes('has not been used in project')) {
+      return res.status(502).json({
+        error: `Generative Language API is disabled on the project linked to ${keyEnvName}. Enable it in Google Cloud Console or create a key directly in Google AI Studio, then retry.`,
+      });
+    }
+
+    if (lower.includes('api_key_invalid') || lower.includes('api key not valid')) {
+      return res.status(502).json({
+        error: `${keyEnvName} was rejected as invalid by Google. Double-check the full key (no quotes/spaces), save it in Vercel Environment Variables (or Settings > Secrets), and redeploy.`,
+      });
+    }
+
+    if (status === 403 || lower.includes('403') || lower.includes('permission_denied')) {
+      return res.status(502).json({
+        error: `Google denied access for ${keyEnvName} (${detail || '403 PERMISSION_DENIED'}). Check key restrictions in Google AI Studio / Cloud Console and redeploy after updating ${keyEnvName}.`,
+      });
+    }
+
+    if (status === 404 || lower.includes('404') || lower.includes('not_found')) {
+      return res.status(502).json({
+        error: `AI model or endpoint was not found for this key: ${detail}`,
+      });
+    }
+
     return res.status(502).json({
-      error: `Unable to get AI reply right now: ${errMsg.slice(0, 140)}`,
+      error: `Unable to get AI reply right now: ${detail}`,
     });
   }
 }
