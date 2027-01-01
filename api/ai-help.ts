@@ -172,8 +172,10 @@ function cleanApiKey(raw: string | undefined): string {
   let val = (raw || '')
     .replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '')
     .trim();
-  // Strip accidental "GEMINI_API_KEY=..." prefix if pasted into the value field
-  val = val.replace(/^(GEMINI_API_KEY|GOOGLE_API_KEY)\s*=\s*/i, '').trim();
+  // Strip accidental "ENV_NAME=..." prefix if pasted into the value field
+  val = val
+    .replace(/^(GROQ_API_KEY|OPENROUTER_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY)\s*=\s*/i, '')
+    .trim();
   // Strip wrapping quotes or backticks
   while (
     val.length >= 2 &&
@@ -186,8 +188,15 @@ function cleanApiKey(raw: string | undefined): string {
   return val.replace(/\s+/g, '');
 }
 
+function isPlaceholderKey(val: string): boolean {
+  return !val || /^(your|replace|example|paste|test|dummy)/i.test(val) || val.length < 20;
+}
+
 function redactSecrets(text: string): string {
   return text
+    .replace(/gsk_[0-9A-Za-z_-]{6,}/g, '[redacted-key]')
+    .replace(/sk-or-[0-9A-Za-z_-]{6,}/g, '[redacted-key]')
+    .replace(/sk-[0-9A-Za-z_-]{10,}/g, '[redacted-key]')
     .replace(/AIza[0-9A-Za-z_-]{6,}/g, '[redacted-key]')
     .replace(/AQ\.[0-9A-Za-z_-]{6,}/g, '[redacted-key]')
     .replace(/(key=)[^&\s"']+/gi, '$1[redacted]');
@@ -197,13 +206,19 @@ function extractApiErrorDetail(err: unknown): { status: number | null; message: 
   const errObj = (err && typeof err === 'object' ? err : {}) as Record<string, unknown>;
   const directStatus = typeof errObj.status === 'number' ? errObj.status : null;
   let rawMessage =
-    err instanceof Error ? err.message : typeof errObj.message === 'string' ? errObj.message : String(err ?? 'AI service error');
+    err instanceof Error
+      ? err.message
+      : typeof errObj.message === 'string'
+        ? errObj.message
+        : String(err ?? 'AI service error');
 
   // Unwrap JSON error envelopes thrown inside message strings
   const trimmed = rawMessage.trim();
   if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
     try {
-      const parsed = JSON.parse(trimmed) as { error?: { code?: number; status?: string; message?: string } };
+      const parsed = JSON.parse(trimmed) as {
+        error?: { code?: number; status?: string; message?: string };
+      };
       if (parsed?.error?.message) {
         const prefix = parsed.error.status ? `${parsed.error.status}: ` : '';
         rawMessage = `${prefix}${parsed.error.message}`;
@@ -218,26 +233,261 @@ function extractApiErrorDetail(err: unknown): { status: number | null; message: 
   return { status: directStatus, message: redactSecrets(rawMessage).slice(0, 220) };
 }
 
+function stripJsonFence(text: string): string {
+  const trimmed = text.trim();
+  const match = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  if (match && match[1]) return match[1].trim();
+  return trimmed;
+}
+
+interface ProviderConfig {
+  id: 'groq' | 'openrouter' | 'gemini';
+  envName: string;
+  apiKey: string;
+}
+
+class ProviderHttpError extends Error {
+  status: number | null;
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.name = 'ProviderHttpError';
+    this.status = status;
+  }
+}
+
+async function callOpenAICompatibleChat(params: {
+  url: string;
+  apiKey: string;
+  model: string;
+  systemInstruction: string;
+  history: HistoryItem[];
+  message: string;
+  headers?: Record<string, string>;
+  extraBody?: Record<string, unknown>;
+}): Promise<string> {
+  const messages = [
+    { role: 'system', content: params.systemInstruction },
+    ...params.history.map((h) => ({
+      role: h.role === 'assistant' ? 'assistant' : 'user',
+      content: h.text,
+    })),
+    { role: 'user', content: params.message },
+  ];
+
+  const resp = await fetch(params.url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.apiKey}`,
+      ...(params.headers || {}),
+    },
+    body: JSON.stringify({
+      model: params.model,
+      messages,
+      ...(params.extraBody || {}),
+    }),
+  });
+
+  const rawBody = await resp.text();
+  if (!resp.ok) {
+    let errText = rawBody;
+    try {
+      const parsed = JSON.parse(rawBody) as {
+        error?: { message?: string; code?: string | number };
+      };
+      if (parsed?.error?.message) {
+        errText = parsed.error.message;
+      }
+    } catch {
+      // keep rawBody
+    }
+    throw new ProviderHttpError(redactSecrets(errText || `HTTP ${resp.status}`).slice(0, 220), resp.status);
+  }
+
+  let data: {
+    choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
+  } = {};
+  try {
+    data = JSON.parse(rawBody) as typeof data;
+  } catch {
+    throw new ProviderHttpError('Provider returned invalid JSON.', 502);
+  }
+
+  const content = data.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content.trim();
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .join('')
+      .trim();
+  }
+  return '';
+}
+
+async function runGroq(params: {
+  apiKey: string;
+  systemInstruction: string;
+  history: HistoryItem[];
+  message: string;
+}): Promise<string> {
+  const customModel = cleanApiKey(process.env.GROQ_MODEL);
+  const candidates = customModel
+    ? [customModel]
+    : ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+
+  let lastErr: unknown;
+  for (const model of candidates) {
+    try {
+      const text = await callOpenAICompatibleChat({
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: params.apiKey,
+        model,
+        systemInstruction: params.systemInstruction,
+        history: params.history,
+        message: params.message,
+        extraBody: {
+          response_format: { type: 'json_object' },
+          reasoning_effort: 'low',
+          max_completion_tokens: 1800,
+          temperature: 0.4,
+        },
+      });
+      if (text) return text;
+      lastErr = new ProviderHttpError('Groq returned an empty response.', 502);
+    } catch (err) {
+      lastErr = err;
+      const { status, message } = extractApiErrorDetail(err);
+      const canTryFallback =
+        candidates.length > 1 &&
+        (status === 404 ||
+          status === 429 ||
+          status === 400 ||
+          /model|decommissioned|not_found|rate_limit/i.test(message));
+      if (!canTryFallback) throw err;
+    }
+  }
+  throw lastErr;
+}
+
+async function runOpenRouter(params: {
+  apiKey: string;
+  systemInstruction: string;
+  history: HistoryItem[];
+  message: string;
+  referer: string;
+}): Promise<string> {
+  const model = cleanApiKey(process.env.OPENROUTER_MODEL) || 'openrouter/free';
+  return callOpenAICompatibleChat({
+    url: 'https://openrouter.ai/api/v1/chat/completions',
+    apiKey: params.apiKey,
+    model,
+    systemInstruction: params.systemInstruction,
+    history: params.history,
+    message: params.message,
+    headers: {
+      'HTTP-Referer': params.referer,
+      'X-Title': 'Panchi Beauty Studio',
+    },
+    extraBody: {
+      max_tokens: 1200,
+      temperature: 0.4,
+    },
+  });
+}
+
+function formatProviderError(
+  provider: ProviderConfig,
+  status: number | null,
+  detail: string
+): { httpStatus: number; message: string } {
+  const lower = detail.toLowerCase();
+
+  if (status === 429 || lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('rate limit') || lower.includes('quota')) {
+    return {
+      httpStatus: 429,
+      message: `AI rate limit reached on ${provider.envName}. Please try again shortly. (${detail})`,
+    };
+  }
+
+  if (status === 401 || lower.includes('invalid api key') || lower.includes('invalid_api_key') || lower.includes('unauthorized')) {
+    return {
+      httpStatus: 502,
+      message: `${provider.envName} was rejected as invalid. Double-check the full key (no quotes or spaces) in Vercel Environment Variables and redeploy.`,
+    };
+  }
+
+  if (provider.id === 'gemini') {
+    if (lower.includes('reported as leaked')) {
+      return {
+        httpStatus: 502,
+        message: `Google disabled this ${provider.envName} because it was reported as leaked. Add a free GROQ_API_KEY (console.groq.com/keys) or OPENROUTER_API_KEY (openrouter.ai/keys) in Vercel Environment Variables and redeploy.`,
+      };
+    }
+    if (lower.includes('api_key_http_referrer_blocked') || lower.includes('referer')) {
+      return {
+        httpStatus: 502,
+        message: `${provider.envName} has HTTP Referrer restrictions enabled, which blocks server calls from Vercel. Set restrictions to "None" or add a free GROQ_API_KEY / OPENROUTER_API_KEY and redeploy.`,
+      };
+    }
+    if (lower.includes('service_disabled') || lower.includes('has not been used in project')) {
+      return {
+        httpStatus: 502,
+        message: `Generative Language API is disabled on the project linked to ${provider.envName}. Enable it or use a free GROQ_API_KEY / OPENROUTER_API_KEY and redeploy.`,
+      };
+    }
+    if (lower.includes('api_key_invalid') || lower.includes('api key not valid')) {
+      return {
+        httpStatus: 502,
+        message: `${provider.envName} was rejected as invalid by Google. Double-check the key or add a free GROQ_API_KEY / OPENROUTER_API_KEY and redeploy.`,
+      };
+    }
+    if (lower.includes('free tier is not available')) {
+      return {
+        httpStatus: 502,
+        message: `Gemini free tier is disabled for the Google project linked to ${provider.envName}. Add a free GROQ_API_KEY (console.groq.com/keys) or OPENROUTER_API_KEY (openrouter.ai/keys) in Vercel Environment Variables and redeploy.`,
+      };
+    }
+    if (status === 403 || lower.includes('403') || lower.includes('permission_denied')) {
+      return {
+        httpStatus: 502,
+        message: `Google denied access for ${provider.envName} (${detail || '403 PERMISSION_DENIED'}). You can switch to free GROQ_API_KEY or OPENROUTER_API_KEY in Vercel and redeploy.`,
+      };
+    }
+  }
+
+  return {
+    httpStatus: 502,
+    message: `Unable to get AI reply from ${provider.envName} right now: ${detail}`,
+  };
+}
+
 export default async function handler(req: ApiRequest, res: ApiResponse) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const rawPrimary = process.env.GEMINI_API_KEY;
-  const rawFallback = process.env.GOOGLE_API_KEY;
-  const keyEnvName = cleanApiKey(rawPrimary) ? 'GEMINI_API_KEY' : 'GOOGLE_API_KEY';
-  const apiKey = cleanApiKey(rawPrimary) || cleanApiKey(rawFallback);
+  const groqKey = cleanApiKey(process.env.GROQ_API_KEY);
+  const openRouterKey = cleanApiKey(process.env.OPENROUTER_API_KEY);
+  const rawGeminiPrimary = process.env.GEMINI_API_KEY;
+  const rawGeminiFallback = process.env.GOOGLE_API_KEY;
+  const geminiKey = cleanApiKey(rawGeminiPrimary) || cleanApiKey(rawGeminiFallback);
+  const geminiEnvName = cleanApiKey(rawGeminiPrimary) ? 'GEMINI_API_KEY' : 'GOOGLE_API_KEY';
 
-  if (!apiKey) {
-    return res.status(503).json({
-      error:
-        'AI assistant is not configured on this server yet. Please add GEMINI_API_KEY in Vercel Environment Variables (or Settings > Secrets) and redeploy.',
-    });
+  const providers: ProviderConfig[] = [];
+  if (groqKey && !isPlaceholderKey(groqKey)) {
+    providers.push({ id: 'groq', envName: 'GROQ_API_KEY', apiKey: groqKey });
+  }
+  if (openRouterKey && !isPlaceholderKey(openRouterKey)) {
+    providers.push({ id: 'openrouter', envName: 'OPENROUTER_API_KEY', apiKey: openRouterKey });
+  }
+  if (geminiKey && !isPlaceholderKey(geminiKey)) {
+    providers.push({ id: 'gemini', envName: geminiEnvName, apiKey: geminiKey });
   }
 
-  if (/^(your|replace|example|paste|test|dummy)/i.test(apiKey) || apiKey.length < 20) {
-    return res.status(502).json({
-      error: `${keyEnvName} looks like an incomplete or placeholder value. Please paste the full key from Google AI Studio (no quotes or spaces), save, and redeploy.`,
+  if (providers.length === 0) {
+    return res.status(503).json({
+      error:
+        'AI assistant is not configured yet. Add a free GROQ_API_KEY (console.groq.com/keys) or OPENROUTER_API_KEY (openrouter.ai/keys) — no credit card required — in Vercel Environment Variables and redeploy.',
     });
   }
 
@@ -330,7 +580,14 @@ Return strict JSON matching the provided schema:
         ].join('\n')
       : message;
 
-  try {
+  const vercelUrl = (process.env.VERCEL_URL || '').trim();
+  const siteReferer = vercelUrl
+    ? vercelUrl.startsWith('http')
+      ? vercelUrl
+      : `https://${vercelUrl}`
+    : 'https://panchibeautystudio.vercel.app';
+
+  const runGemini = async (apiKey: string): Promise<string> => {
     const ai = new GoogleGenAI({
       apiKey,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
@@ -385,120 +642,117 @@ Return strict JSON matching the provided schema:
       interaction = await createRequest();
     }
 
-    const rawText = (interaction.output_text || '').trim();
-    if (!rawText) {
-      return res.status(502).json({
-        error: 'The AI assistant returned an empty response. Please try asking again.',
-      });
-    }
+    return (interaction.output_text || '').trim();
+  };
 
-    let parsed: {
-      reply?: unknown;
-      matchedServiceIds?: unknown;
-      suggestedActions?: unknown;
-      followUps?: unknown;
-    } = {};
+  let rawText = '';
+  let lastFailure: { provider: ProviderConfig; status: number | null; message: string } | null = null;
 
+  for (const provider of providers) {
     try {
-      parsed = JSON.parse(rawText) as typeof parsed;
-    } catch {
-      // If model output plain text instead of JSON, still return the clean answer
-      return res.status(200).json({
-        reply: rawText,
-        matchedServiceIds: [],
-        suggestedActions: [],
-        followUps: [],
-      });
+      if (provider.id === 'groq') {
+        rawText = await runGroq({
+          apiKey: provider.apiKey,
+          systemInstruction,
+          history,
+          message,
+        });
+      } else if (provider.id === 'openrouter') {
+        rawText = await runOpenRouter({
+          apiKey: provider.apiKey,
+          systemInstruction,
+          history,
+          message,
+          referer: siteReferer,
+        });
+      } else {
+        rawText = await runGemini(provider.apiKey);
+      }
+      if (rawText.trim()) break;
+      lastFailure = {
+        provider,
+        status: 502,
+        message: 'The AI assistant returned an empty response.',
+      };
+    } catch (err) {
+      const { status, message: detail } = extractApiErrorDetail(err);
+      lastFailure = { provider, status, message: detail };
     }
+  }
 
-    const reply = String(parsed.reply || '').trim();
-    if (!reply) {
-      return res.status(502).json({
-        error: 'Unable to read AI reply. Please try asking again.',
-      });
+  rawText = rawText.trim();
+  if (!rawText) {
+    if (lastFailure) {
+      const formatted = formatProviderError(
+        lastFailure.provider,
+        lastFailure.status,
+        lastFailure.message
+      );
+      return res.status(formatted.httpStatus).json({ error: formatted.message });
     }
-
-    const matchedServiceIds = Array.isArray(parsed.matchedServiceIds)
-      ? Array.from(
-          new Set(
-            parsed.matchedServiceIds
-              .map((x) => String(x || '').trim())
-              .filter((id) => validServiceIds.has(id))
-          )
-        ).slice(0, 4)
-      : [];
-
-    const suggestedActions = Array.isArray(parsed.suggestedActions)
-      ? Array.from(
-          new Set(
-            parsed.suggestedActions
-              .map((x) => String(x || '').trim().toLowerCase() as ActionKey)
-              .filter((k) => ALLOWED_ACTIONS.has(k))
-          )
-        ).slice(0, 3)
-      : [];
-
-    const followUps = Array.isArray(parsed.followUps)
-      ? parsed.followUps
-          .map((x) => String(x || '').trim())
-          .filter((t) => t.length > 0 && t.length <= 60)
-          .slice(0, 3)
-      : [];
-
-    return res.status(200).json({
-      reply,
-      matchedServiceIds,
-      suggestedActions,
-      followUps,
-    });
-  } catch (err) {
-    const { status, message: detail } = extractApiErrorDetail(err);
-    const lower = detail.toLowerCase();
-
-    if (status === 429 || lower.includes('429') || lower.includes('resource_exhausted') || lower.includes('quota')) {
-      return res.status(429).json({
-        error: `AI quota/rate limit reached. Please try again shortly or check billing/quota for ${keyEnvName} in Google AI Studio. (${detail})`,
-      });
-    }
-
-    if (lower.includes('reported as leaked')) {
-      return res.status(502).json({
-        error: `Google disabled this ${keyEnvName} because it was reported as leaked. Generate a fresh key in Google AI Studio, update ${keyEnvName} in Vercel Environment Variables, and redeploy.`,
-      });
-    }
-
-    if (lower.includes('api_key_http_referrer_blocked') || lower.includes('referer')) {
-      return res.status(502).json({
-        error: `${keyEnvName} has HTTP Referrer (website) restrictions enabled, which blocks server calls from Vercel. Set Application Restrictions to "None" in Google Cloud Console (or use a fresh unrestricted AI Studio key) and redeploy.`,
-      });
-    }
-
-    if (lower.includes('service_disabled') || lower.includes('has not been used in project')) {
-      return res.status(502).json({
-        error: `Generative Language API is disabled on the project linked to ${keyEnvName}. Enable it in Google Cloud Console or create a key directly in Google AI Studio, then retry.`,
-      });
-    }
-
-    if (lower.includes('api_key_invalid') || lower.includes('api key not valid')) {
-      return res.status(502).json({
-        error: `${keyEnvName} was rejected as invalid by Google. Double-check the full key (no quotes/spaces), save it in Vercel Environment Variables (or Settings > Secrets), and redeploy.`,
-      });
-    }
-
-    if (status === 403 || lower.includes('403') || lower.includes('permission_denied')) {
-      return res.status(502).json({
-        error: `Google denied access for ${keyEnvName} (${detail || '403 PERMISSION_DENIED'}). Check key restrictions in Google AI Studio / Cloud Console and redeploy after updating ${keyEnvName}.`,
-      });
-    }
-
-    if (status === 404 || lower.includes('404') || lower.includes('not_found')) {
-      return res.status(502).json({
-        error: `AI model or endpoint was not found for this key: ${detail}`,
-      });
-    }
-
     return res.status(502).json({
-      error: `Unable to get AI reply right now: ${detail}`,
+      error: 'The AI assistant returned an empty response. Please try asking again.',
     });
   }
+
+  const jsonCandidate = stripJsonFence(rawText);
+  let parsed: {
+    reply?: unknown;
+    matchedServiceIds?: unknown;
+    suggestedActions?: unknown;
+    followUps?: unknown;
+  } = {};
+
+  try {
+    parsed = JSON.parse(jsonCandidate) as typeof parsed;
+  } catch {
+    // If model output plain text instead of JSON, still return the clean answer
+    return res.status(200).json({
+      reply: jsonCandidate,
+      matchedServiceIds: [],
+      suggestedActions: [],
+      followUps: [],
+    });
+  }
+
+  const reply = String(parsed.reply || '').trim();
+  if (!reply) {
+    return res.status(502).json({
+      error: 'Unable to read AI reply. Please try asking again.',
+    });
+  }
+
+  const matchedServiceIds = Array.isArray(parsed.matchedServiceIds)
+    ? Array.from(
+        new Set(
+          parsed.matchedServiceIds
+            .map((x) => String(x || '').trim())
+            .filter((id) => validServiceIds.has(id))
+        )
+      ).slice(0, 4)
+    : [];
+
+  const suggestedActions = Array.isArray(parsed.suggestedActions)
+    ? Array.from(
+        new Set(
+          parsed.suggestedActions
+            .map((x) => String(x || '').trim().toLowerCase() as ActionKey)
+            .filter((k) => ALLOWED_ACTIONS.has(k))
+        )
+      ).slice(0, 3)
+    : [];
+
+  const followUps = Array.isArray(parsed.followUps)
+    ? parsed.followUps
+        .map((x) => String(x || '').trim())
+        .filter((t) => t.length > 0 && t.length <= 60)
+        .slice(0, 3)
+    : [];
+
+  return res.status(200).json({
+    reply,
+    matchedServiceIds,
+    suggestedActions,
+    followUps,
+  });
 }
