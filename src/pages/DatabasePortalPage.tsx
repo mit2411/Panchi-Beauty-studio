@@ -485,8 +485,11 @@ export function DatabasePortalPage() {
 
   const handleSendBookingMail = async (booking: BookingRecord, targetEmail: string) => {
     if (!vaultToken) return;
-    const isConfirmedMail = booking.status === 'confirmed';
-    if (isConfirmedMail && !targetEmail) {
+    if (booking.status !== 'confirmed') {
+      showToast('Confirm this booking first to send the confirmation email to the customer.', 'info');
+      return;
+    }
+    if (!targetEmail) {
       showToast('No customer email address recorded for this booking.', 'error');
       return;
     }
@@ -526,7 +529,7 @@ export function DatabasePortalPage() {
           timeSlot: booking.timeSlot,
           phone: booking.phone,
           notes: emailNotes,
-          stage: isConfirmedMail ? 'owner_confirmed' : 'received',
+          stage: 'owner_confirmed',
         }),
       });
       const res = (await resp.json().catch(() => ({}))) as {
@@ -536,13 +539,7 @@ export function DatabasePortalPage() {
         error?: string;
       };
       if (res.sent) {
-        const sentTo = res.to || (isConfirmedMail ? targetEmail : STUDIO.email);
-        showToast(
-          isConfirmedMail
-            ? `Customer confirmation mail sent to ${sentTo}`
-            : `Owner alert mail sent to ${sentTo}`,
-          'success'
-        );
+        showToast(`Customer confirmation mail sent to ${res.to || targetEmail}`, 'success');
       } else {
         showToast(
           res.message || res.error || 'Email service not configured yet.',
@@ -1800,7 +1797,7 @@ export function DatabasePortalPage() {
                             Cancel
                           </button>
                         )}
-                        {(b.status !== 'confirmed' || email) && (
+                        {b.status === 'confirmed' && email && (
                           <button
                             type="button"
                             disabled={resendingEmailId === b.id}
@@ -1811,9 +1808,7 @@ export function DatabasePortalPage() {
                             <span>
                               {resendingEmailId === b.id
                                 ? 'Sending...'
-                                : b.status === 'confirmed'
-                                  ? 'Resend Mail (Customer)'
-                                  : 'Resend Alert (Owner)'}
+                                : 'Resend Mail (Customer)'}
                             </span>
                           </button>
                         )}

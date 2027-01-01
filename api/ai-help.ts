@@ -86,7 +86,7 @@ Social Media:
 
 Booking & Policy Facts:
 - Booking online takes under 1 minute: Sign in with email, pick "Studio Visit (Godhra)" or "Long-Distance Marriage Makeup", choose services, date & 30-minute time slot (10:00 AM – 8:00 PM), and submit.
-- Strict single-email notification flow: When a customer submits a booking, ONLY the Studio Owner receives 1 alert email. Once the Studio Owner reviews and ticks Confirm, ONLY the Customer receives 1 confirmation email with Booking ID and Invoice number.
+- Strict confirmation email flow: When a customer submits a booking, no email is sent to the owner or customer right away. Only when the Studio Owner reviews and clicks Confirm does the customer receive 1 confirmation email with Booking ID and Invoice number.
 - Customers can view, download A4 luxury PDF invoices, and cancel pending/confirmed bookings in "My Bookings" (/my-bookings). To shift/reschedule a time slot, call or WhatsApp +91 8511284869.
 - Long-Distance / Outstation wedding bookings: Our team travels across Gujarat (Halol, Dahod, Lunawada, Vadodara, Ahmedabad, Panchmahal & nearby towns). CRITICAL RULE: NEVER invent, quote, or estimate any online rupee price for Outstation/Long-Distance bookings — always explain that outstation charges are customized on call/WhatsApp based on venue, dates, and team requirements.
 - Studio owner / admin / database portals live quietly in the bottom footer — never share or guess private passwords.

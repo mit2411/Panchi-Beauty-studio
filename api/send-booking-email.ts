@@ -128,11 +128,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     return res.status(400).json({ sent: false, error: 'Missing required booking details' });
   }
 
-  // Only allow the studio owner to trigger 'owner_confirmed' customer confirmation emails
+  // Only send email when the studio owner confirms a booking (no owner alert mail on booking request)
   const requestedStage = body.stage === 'owner_confirmed' ? 'owner_confirmed' : 'received';
-  const stage = isOwnerCaller ? requestedStage : 'received';
+  if (requestedStage !== 'owner_confirmed') {
+    return res.status(200).json({
+      sent: false,
+      message: 'Confirmation email will be sent to the customer only when the Studio Owner clicks Confirm.',
+    });
+  }
 
-  if (requestedStage === 'owner_confirmed' && !isOwnerCaller) {
+  if (!isOwnerCaller) {
     return res.status(403).json({
       sent: false,
       error: 'Only the studio owner can send booking confirmation emails.',
@@ -151,7 +156,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     timeSlot,
     phone,
     notes,
-    stage,
+    stage: 'owner_confirmed',
   });
 
   return res.status(200).json(result);

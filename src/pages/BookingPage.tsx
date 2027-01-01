@@ -25,7 +25,6 @@ import {
   createBooking,
   createOutstationBooking,
   formatBookingCode,
-  sendBookingConfirmationEmail,
 } from '../lib/bookings';
 import {
   STUDIO,
@@ -60,7 +59,7 @@ import { StatusLabel } from '../components/StatusLabel';
 type BookingMode = 'studio' | 'outstation';
 
 export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {}) {
-  const { user, session } = useAuth();
+  const { user } = useAuth();
   const { showToast } = useToast();
   const { services: liveServices, groupedServices } = useServices();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -329,13 +328,6 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
         });
       }
 
-      const emailResult = await sendBookingConfirmationEmail({
-        accessToken: session?.access_token,
-        booking: saved,
-        recipientEmail: user.email,
-        stage: 'received',
-      });
-
       setConfirmedRef({
         id: saved.id,
         fullName: saved.fullName,
@@ -347,16 +339,12 @@ export function BookingPage({ defaultMode }: { defaultMode?: BookingMode } = {})
         timeSlot: saved.timeSlot,
         notes: saved.notes,
         outstationMeta: saved.outstationMeta,
-        emailSent: emailResult.sent,
-        emailNote: emailResult.sent
-          ? `Studio Owner notified. You'll receive a confirmation email at ${user.email} once approved.`
-          : `You'll receive a confirmation email at ${user.email} once the Studio Owner confirms.`,
+        emailSent: false,
+        emailNote: `You'll receive a confirmation email at ${user.email} once the Studio Owner clicks Confirm.`,
       });
       setNotes('');
       showToast(
-        emailResult.sent
-          ? 'Booking submitted! Owner notified — you will get a confirmation email after approval.'
-          : 'Booking submitted! Waiting for Owner confirmation.',
+        'Booking submitted! You will receive a confirmation email once the Studio Owner confirms.',
         'success'
       );
     } catch (error) {

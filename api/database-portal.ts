@@ -1035,10 +1035,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     const notes = String(body.notes || '').trim().slice(0, 1500);
     const stage = body.stage === 'owner_confirmed' ? 'owner_confirmed' : 'received';
 
-    if (
-      stage === 'owner_confirmed' &&
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)
-    ) {
+    if (stage !== 'owner_confirmed') {
+      return res.status(400).json({
+        sent: false,
+        error:
+          'Owner alert emails are disabled. Only confirmed bookings can send a confirmation email to the customer.',
+      });
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
       return res.status(400).json({ sent: false, error: 'Invalid customer email' });
     }
 
@@ -1054,7 +1059,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       timeSlot,
       phone,
       notes,
-      stage,
+      stage: 'owner_confirmed',
     });
     return res.status(200).json(emailRes);
   }
