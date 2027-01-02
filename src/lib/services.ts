@@ -8,6 +8,8 @@ export interface StudioService {
   discountPercent?: number;
   discountLabel?: string;
   isCustom?: boolean;
+  defaultPrice?: number;
+  hasPriceOverride?: boolean;
   description: string;
   featured?: boolean;
   image?: string;

@@ -3,6 +3,7 @@ import { SERVICES, SERVICE_CATEGORIES, ServiceCategory, StudioService } from './
 export interface ServiceMetaEntry {
   id: string;
   isCustom: boolean;
+  isHidden?: boolean;
   name: string;
   category: ServiceCategory;
   description: string;
@@ -31,20 +32,28 @@ export function mergeServicesWithMeta(entries: ServiceMetaEntry[]): StudioServic
     }
   }
 
-  const mergedBuiltIn: StudioService[] = SERVICES.map((svc) => {
+  const mergedBuiltIn: StudioService[] = [];
+  for (const svc of SERVICES) {
     const ov = overrideMap.get(svc.id);
-    if (!ov) return svc;
+    if (!ov) {
+      mergedBuiltIn.push(svc);
+      continue;
+    }
+    if (ov.isHidden) continue;
     const basePrice = ov.basePrice > 0 ? ov.basePrice : svc.price;
+    const hasPriceOverride = ov.basePrice > 0 && ov.basePrice !== svc.price;
     const pct = Math.min(90, Math.max(0, ov.discountPercent || 0));
     const finalPrice = computeDiscountedPrice(basePrice, pct);
-    return {
+    mergedBuiltIn.push({
       ...svc,
       price: finalPrice,
+      defaultPrice: hasPriceOverride ? svc.price : undefined,
+      hasPriceOverride: hasPriceOverride || undefined,
       originalPrice: pct > 0 ? basePrice : undefined,
       discountPercent: pct > 0 ? pct : undefined,
       discountLabel: ov.discountLabel || undefined,
-    };
-  });
+    });
+  }
 
   const mergedCustom: StudioService[] = customEntries.map((entry, idx) => {
     const safeCategory = SERVICE_CATEGORIES.includes(entry.category)
@@ -67,6 +76,13 @@ export function mergeServicesWithMeta(entries: ServiceMetaEntry[]): StudioServic
   });
 
   return [...mergedBuiltIn, ...mergedCustom];
+}
+
+export function getHiddenBuiltInServices(entries: ServiceMetaEntry[]): StudioService[] {
+  const hiddenIds = new Set(
+    entries.filter((e) => !e.isCustom && e.isHidden).map((e) => e.id)
+  );
+  return SERVICES.filter((svc) => hiddenIds.has(svc.id));
 }
 
 export function groupServicesByCategory(list: StudioService[]): {
@@ -170,6 +186,7 @@ export interface UpdateServiceDiscountInput {
   discountPercent: number;
   discountLabel: string;
   basePrice?: number;
+  resetBasePrice?: boolean;
 }
 
 export async function updateServiceDiscountApi(
@@ -188,6 +205,7 @@ export async function updateServiceDiscountApi(
       discountPercent: input.discountPercent,
       discountLabel: input.discountLabel,
       basePrice: input.basePrice,
+      resetBasePrice: Boolean(input.resetBasePrice),
     }),
   });
   const data = (await resp.json().catch(() => ({}))) as {
@@ -197,7 +215,7 @@ export async function updateServiceDiscountApi(
     error?: string;
   };
   if (!resp.ok || !data.ok || !data.entry) {
-    const err = new Error(data.error || 'Unable to update discount.') as Error & {
+    const err = new Error(data.error || 'Unable to update service.') as Error & {
       unauthorized?: boolean;
     };
     err.unauthorized = data.unauthorized || resp.status === 401;
@@ -206,17 +224,22 @@ export async function updateServiceDiscountApi(
   return data.entry;
 }
 
-export async function deleteCustomServiceApi(token: string, id: string): Promise<void> {
+export async function deleteAnyServiceApi(
+  token: string,
+  id: string,
+  isCustom?: boolean
+): Promise<'deleted' | 'hidden'> {
   const resp = await fetch('/api/services-manager', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ action: 'delete_custom', id }),
+    body: JSON.stringify({ action: 'delete_service', id, isCustom: Boolean(isCustom) }),
   });
   const data = (await resp.json().catch(() => ({}))) as {
     ok?: boolean;
+    mode?: 'deleted' | 'hidden';
     unauthorized?: boolean;
     error?: string;
   };
@@ -227,4 +250,32 @@ export async function deleteCustomServiceApi(token: string, id: string): Promise
     err.unauthorized = data.unauthorized || resp.status === 401;
     throw err;
   }
+  return data.mode === 'deleted' ? 'deleted' : 'hidden';
+}
+
+export async function restoreServiceApi(token: string, id: string): Promise<void> {
+  const resp = await fetch('/api/services-manager', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ action: 'restore_service', id }),
+  });
+  const data = (await resp.json().catch(() => ({}))) as {
+    ok?: boolean;
+    unauthorized?: boolean;
+    error?: string;
+  };
+  if (!resp.ok || !data.ok) {
+    const err = new Error(data.error || 'Unable to restore service.') as Error & {
+      unauthorized?: boolean;
+    };
+    err.unauthorized = data.unauthorized || resp.status === 401;
+    throw err;
+  }
+}
+
+export async function deleteCustomServiceApi(token: string, id: string): Promise<void> {
+  await deleteAnyServiceApi(token, id, true);
 }

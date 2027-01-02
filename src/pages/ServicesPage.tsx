@@ -14,6 +14,8 @@ import {
   Eye,
   EyeOff,
   Check,
+  Pencil,
+  RotateCcw,
 } from 'lucide-react';
 import { formatINR } from '../lib/constants';
 import { SERVICE_CATEGORIES, ServiceCategory, StudioService } from '../lib/services';
@@ -22,15 +24,17 @@ import { useToast } from '../contexts/ToastContext';
 import {
   addCustomServiceApi,
   computeDiscountedPrice,
-  deleteCustomServiceApi,
+  deleteAnyServiceApi,
+  restoreServiceApi,
   unlockServicesManager,
   updateServiceDiscountApi,
 } from '../lib/servicesManager';
 
-type ManagerTab = 'add' | 'discounts';
+type ManagerTab = 'add' | 'manage';
+type ManageFilter = 'all' | 'offers' | 'edited' | 'custom' | 'hidden';
 
 export function ServicesPage() {
-  const { services, groupedServices: allGrouped, refreshServices } = useServices();
+  const { services, hiddenServices, groupedServices: allGrouped, refreshServices } = useServices();
   const { showToast } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const managerPanelRef = useRef<HTMLDivElement | null>(null);
@@ -45,7 +49,8 @@ export function ServicesPage() {
   const [showPass, setShowPass] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
   const [unlockError, setUnlockError] = useState('');
-  const [managerTab, setManagerTab] = useState<ManagerTab>('add');
+  const [managerTab, setManagerTab] = useState<ManagerTab>('manage');
+  const [manageFilter, setManageFilter] = useState<ManageFilter>('all');
 
   // Add Extra Service form
   const [newName, setNewName] = useState('');
@@ -56,13 +61,17 @@ export function ServicesPage() {
   const [newDiscountLabel, setNewDiscountLabel] = useState('');
   const [savingNew, setSavingNew] = useState(false);
 
-  // Discount manager search & editing
+  // Price, Discount & Delete editing (supports ANY service)
   const [discountSearch, setDiscountSearch] = useState('');
   const [editingService, setEditingService] = useState<StudioService | null>(null);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editBasePrice, setEditBasePrice] = useState('');
   const [editDiscountPct, setEditDiscountPct] = useState('');
   const [editDiscountLabel, setEditDiscountLabel] = useState('');
   const [savingDiscount, setSavingDiscount] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<StudioService | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   const grouped = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -95,22 +104,43 @@ export function ServicesPage() {
     [services]
   );
 
+  const editedPriceCount = useMemo(
+    () => services.filter((s) => Boolean(s.hasPriceOverride)).length,
+    [services]
+  );
+
+  const customCount = useMemo(
+    () => services.filter((s) => Boolean(s.isCustom)).length,
+    [services]
+  );
+
   const discountMatches = useMemo(() => {
     const q = discountSearch.trim().toLowerCase();
-    const list = q
-      ? services.filter(
-          (s) =>
-            s.name.toLowerCase().includes(q) ||
-            s.category.toLowerCase().includes(q) ||
-            (s.discountLabel || '').toLowerCase().includes(q)
-        )
-      : [...services].sort((a, b) => {
-          const aScore = (a.isCustom ? 2 : 0) + ((a.discountPercent || 0) > 0 ? 1 : 0);
-          const bScore = (b.isCustom ? 2 : 0) + ((b.discountPercent || 0) > 0 ? 1 : 0);
-          return bScore - aScore || a.number - b.number;
-        });
-    return list.slice(0, 30);
-  }, [services, discountSearch]);
+    const baseList = manageFilter === 'hidden' ? hiddenServices : services;
+    const filtered = baseList.filter((s) => {
+      if (manageFilter === 'offers' && (s.discountPercent || 0) <= 0) return false;
+      if (manageFilter === 'edited' && !s.hasPriceOverride) return false;
+      if (manageFilter === 'custom' && !s.isCustom) return false;
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q) ||
+        (s.discountLabel || '').toLowerCase().includes(q)
+      );
+    });
+    const sorted = [...filtered].sort((a, b) => {
+      const aScore =
+        (a.isCustom ? 3 : 0) +
+        (a.hasPriceOverride ? 2 : 0) +
+        ((a.discountPercent || 0) > 0 ? 1 : 0);
+      const bScore =
+        (b.isCustom ? 3 : 0) +
+        (b.hasPriceOverride ? 2 : 0) +
+        ((b.discountPercent || 0) > 0 ? 1 : 0);
+      return bScore - aScore || a.number - b.number;
+    });
+    return q || manageFilter !== 'all' ? sorted : sorted.slice(0, 40);
+  }, [services, hiddenServices, discountSearch, manageFilter]);
 
   useEffect(() => {
     if (searchParams.get('manage') === '1') {
@@ -129,6 +159,8 @@ export function ServicesPage() {
     if (managerToken) {
       setManagerToken(null);
       setEditingService(null);
+      setShowEditModal(false);
+      setDeleteTarget(null);
       showToast('Services Manager locked.', 'info');
       return;
     }
@@ -163,6 +195,8 @@ export function ServicesPage() {
   const handleAuthExpiry = () => {
     setManagerToken(null);
     setEditingService(null);
+    setShowEditModal(false);
+    setDeleteTarget(null);
     showToast('Lock expired. Please enter your Gallery Password again.', 'error');
   };
 
@@ -215,63 +249,117 @@ export function ServicesPage() {
     }
   };
 
-  const startEditDiscount = (service: StudioService) => {
+  const startEditService = (service: StudioService, openInModal = false) => {
+    const currentBase = service.originalPrice || service.price;
     setEditingService(service);
+    setEditBasePrice(String(currentBase));
     setEditDiscountPct(service.discountPercent ? String(service.discountPercent) : '');
     setEditDiscountLabel(service.discountLabel || '');
+    setShowEditModal(openInModal);
   };
 
-  const handleSaveDiscount = async (service: StudioService, clear = false) => {
+  const closeEditor = () => {
+    setEditingService(null);
+    setShowEditModal(false);
+  };
+
+  const handleSaveServiceChanges = async (
+    service: StudioService,
+    options?: { clearOffer?: boolean; resetPrice?: boolean }
+  ) => {
     if (!managerToken) return;
-    const pct = clear ? 0 : Math.round(Number(editDiscountPct || 0));
-    if (!clear && (!Number.isFinite(pct) || pct < 0 || pct > 90)) {
+    const clearOffer = Boolean(options?.clearOffer);
+    const resetPrice = Boolean(options?.resetPrice);
+
+    const baseNum = resetPrice ? 0 : Math.round(Number(editBasePrice));
+    const pct = clearOffer ? 0 : Math.round(Number(editDiscountPct || 0));
+
+    if (!resetPrice && (!Number.isFinite(baseNum) || baseNum <= 0 || baseNum > 500000)) {
+      showToast('Please enter a valid price between ₹1 and ₹5,00,000.', 'error');
+      return;
+    }
+    if (!clearOffer && (!Number.isFinite(pct) || pct < 0 || pct > 90)) {
       showToast('Discount must be between 0% and 90%.', 'error');
       return;
     }
+
     setSavingDiscount(true);
     try {
       await updateServiceDiscountApi({
         token: managerToken,
         id: service.id,
         isCustom: service.isCustom,
+        basePrice: resetPrice ? undefined : baseNum,
+        resetBasePrice: resetPrice,
         discountPercent: pct,
-        discountLabel: clear ? '' : editDiscountLabel.trim(),
+        discountLabel: clearOffer ? '' : editDiscountLabel.trim(),
       });
       await refreshServices();
-      setEditingService(null);
-      showToast(
-        clear ? `Discount removed from ${service.name}.` : `Offer saved on ${service.name}!`,
-        'success'
-      );
+      closeEditor();
+      if (resetPrice) {
+        showToast(`Price reset to default for ${service.name}.`, 'success');
+      } else if (clearOffer) {
+        showToast(`Discount removed from ${service.name}.`, 'success');
+      } else {
+        showToast(`Updated ${service.name} successfully!`, 'success');
+      }
     } catch (err) {
       const e2 = err as Error & { unauthorized?: boolean };
       if (e2.unauthorized) {
+        setShowEditModal(false);
         handleAuthExpiry();
       } else {
-        showToast(e2.message || 'Unable to update discount.', 'error');
+        showToast(e2.message || 'Unable to update service.', 'error');
       }
     } finally {
       setSavingDiscount(false);
     }
   };
 
-  const handleDeleteCustom = async (service: StudioService) => {
-    if (!managerToken || !service.isCustom) return;
-    setDeletingId(service.id);
+  const handleConfirmDeleteService = async () => {
+    if (!managerToken || !deleteTarget) return;
+    const target = deleteTarget;
+    setDeletingId(target.id);
     try {
-      await deleteCustomServiceApi(managerToken, service.id);
+      const mode = await deleteAnyServiceApi(managerToken, target.id, target.isCustom);
       await refreshServices();
-      if (editingService?.id === service.id) setEditingService(null);
-      showToast('Extra service removed.', 'info');
+      if (editingService?.id === target.id) closeEditor();
+      setDeleteTarget(null);
+      showToast(
+        mode === 'deleted'
+          ? `Deleted "${target.name}".`
+          : `Removed "${target.name}" from menu (can be restored in Hidden tab).`,
+        'info'
+      );
     } catch (err) {
       const e2 = err as Error & { unauthorized?: boolean };
       if (e2.unauthorized) {
+        setDeleteTarget(null);
         handleAuthExpiry();
       } else {
         showToast(e2.message || 'Unable to delete service.', 'error');
       }
     } finally {
       setDeletingId(null);
+    }
+  };
+
+  const handleRestoreService = async (service: StudioService) => {
+    if (!managerToken) return;
+    setRestoringId(service.id);
+    try {
+      await restoreServiceApi(managerToken, service.id);
+      await refreshServices();
+      showToast(`Restored "${service.name}" back to the menu!`, 'success');
+    } catch (err) {
+      const e2 = err as Error & { unauthorized?: boolean };
+      if (e2.unauthorized) {
+        handleAuthExpiry();
+      } else {
+        showToast(e2.message || 'Unable to restore service.', 'error');
+      }
+    } finally {
+      setRestoringId(null);
     }
   };
 
@@ -339,6 +427,38 @@ export function ServicesPage() {
             <ArrowRight className="w-4 h-4" />
           </Link>
         </div>
+
+        {/* Owner Mode Quick Bar (visible only when unlocked) */}
+        {managerToken && (
+          <div className="mt-6 rounded-xl border border-[#C7A76C] bg-[#221B1A] text-[#FAF7F2] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2.5 text-sm">
+              <Unlock className="w-4 h-4 text-[#D9B97D] shrink-0" />
+              <span>
+                <strong className="text-[#F1D59D]">Owner Edit Mode On:</strong> Tap{' '}
+                <strong>Edit</strong> or <strong>Delete</strong> on any service card below, or open
+                the Manager panel.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  managerPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-full bg-[#D9B97D] text-[#181312] hover:bg-[#E7CC98] cursor-pointer"
+              >
+                Open Manager
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenManager}
+                className="px-3.5 py-1.5 text-xs font-semibold rounded-full border border-[#C7A76C]/50 text-[#F1D59D] hover:bg-white/10 cursor-pointer"
+              >
+                Lock
+              </button>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Filter & search controls */}
@@ -486,7 +606,7 @@ export function ServicesPage() {
                           </p>
                         </div>
 
-                        <div className="pt-4 border-t border-[#EEE6DE] flex items-center justify-between gap-4">
+                        <div className="pt-4 border-t border-[#EEE6DE] flex flex-wrap items-center justify-between gap-3">
                           <div className="tabular-nums flex items-baseline gap-2">
                             <span
                               className={`text-xl font-bold whitespace-nowrap ${
@@ -501,13 +621,38 @@ export function ServicesPage() {
                               </span>
                             )}
                           </div>
-                          <Link
-                            to={`/booking?service=${encodeURIComponent(service.id)}`}
-                            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-semibold text-[#681E31] bg-[#F7ECEA] hover:bg-[#681E31] hover:text-white active:scale-[0.97] transition-all whitespace-nowrap"
-                          >
-                            <span>Book</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </Link>
+                          <div className="flex items-center gap-1.5">
+                            {managerToken && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => startEditService(service, true)}
+                                  title={`Edit price or offer for ${service.name}`}
+                                  aria-label={`Edit price for ${service.name}`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-full text-xs font-semibold border border-[#C7A76C] bg-[#FAF6EE] text-[#4B1423] hover:bg-[#F0E3CC] transition-colors cursor-pointer"
+                                >
+                                  <Pencil className="w-3.5 h-3.5" />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteTarget(service)}
+                                  title={`Delete ${service.name}`}
+                                  aria-label={`Delete ${service.name}`}
+                                  className="inline-flex items-center justify-center w-8 h-8 rounded-full border border-[#E6C5CB] bg-[#FFF7F8] text-[#8C3949] hover:bg-[#8C3949] hover:text-white transition-colors cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                            <Link
+                              to={`/booking?service=${encodeURIComponent(service.id)}`}
+                              className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-sm font-semibold text-[#681E31] bg-[#F7ECEA] hover:bg-[#681E31] hover:text-white active:scale-[0.97] transition-all whitespace-nowrap"
+                            >
+                              <span>Book</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                          </div>
                         </div>
                       </article>
                     );
@@ -536,15 +681,28 @@ export function ServicesPage() {
                     Studio Services Manager Unlocked
                   </p>
                   <h2 className="font-serif text-2xl font-semibold text-[#241C1B]">
-                    Add Extra Services &amp; Set Discounts
+                    Add, Edit Prices, Offers &amp; Delete Services
                   </h2>
                   <p className="text-xs text-[#5F4F4D] mt-0.5">
-                    Changes go live instantly on both Services &amp; Pricing and the Booking page.
+                    Any price change, discount, new service, or deletion updates live on Services,
+                    Booking, Invoices, and AI Help.
                   </p>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 self-start">
                   <div className="inline-flex p-1 bg-[#FAF7F2] border border-[#E7DCD6] rounded-md">
+                    <button
+                      type="button"
+                      onClick={() => setManagerTab('manage')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                        managerTab === 'manage'
+                          ? 'bg-[#8C3949] text-white'
+                          : 'text-[#5F4F4D] hover:text-[#241C1B]'
+                      }`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                      <span>Prices &amp; Delete</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setManagerTab('add')}
@@ -556,18 +714,6 @@ export function ServicesPage() {
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Add Service</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setManagerTab('discounts')}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                        managerTab === 'discounts'
-                          ? 'bg-[#8C3949] text-white'
-                          : 'text-[#5F4F4D] hover:text-[#241C1B]'
-                      }`}
-                    >
-                      <Tag className="w-3.5 h-3.5" />
-                      <span>Discounts ({discountedCount})</span>
                     </button>
                   </div>
                   <button
@@ -724,142 +870,230 @@ export function ServicesPage() {
                 </form>
               ) : (
                 <div className="space-y-4">
-                  <div className="relative max-w-md">
-                    <Search className="w-4 h-4 text-[#8C7A77] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="search"
-                      value={discountSearch}
-                      onChange={(e) => setDiscountSearch(e.target.value)}
-                      placeholder="Search any service to set or remove discount..."
-                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
-                    />
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="relative flex-1 max-w-md">
+                      <Search className="w-4 h-4 text-[#8C7A77] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={discountSearch}
+                        onChange={(e) => setDiscountSearch(e.target.value)}
+                        placeholder="Search any service to edit price, offer, or delete..."
+                        className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B] focus:outline-none focus:border-[#8C3949]"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {(
+                        [
+                          { id: 'all', label: `All (${services.length})` },
+                          { id: 'edited', label: `Edited Price (${editedPriceCount})` },
+                          { id: 'offers', label: `Offers (${discountedCount})` },
+                          { id: 'custom', label: `Custom (${customCount})` },
+                          { id: 'hidden', label: `Hidden (${hiddenServices.length})` },
+                        ] as const
+                      ).map((chip) => (
+                        <button
+                          key={chip.id}
+                          type="button"
+                          onClick={() => {
+                            setManageFilter(chip.id);
+                            closeEditor();
+                          }}
+                          className={`px-3 py-1.5 text-xs font-medium rounded-full border transition-colors cursor-pointer ${
+                            manageFilter === chip.id
+                              ? 'bg-[#681E31] border-[#681E31] text-white'
+                              : 'bg-[#FAF7F2] border-[#E7DCD6] text-[#5F4F4D] hover:border-[#C7A76C] hover:text-[#241C1B]'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
-                  <div className="max-h-[420px] overflow-y-auto divide-y divide-[#EFE6E3] border border-[#E7DCD6] rounded-lg">
-                    {discountMatches.map((svc) => {
-                      const isEditing = editingService?.id === svc.id;
-                      const basePrice = svc.originalPrice || svc.price;
-                      return (
-                        <div key={svc.id} className="p-4 bg-white space-y-3">
-                          <div className="flex flex-wrap items-center justify-between gap-3">
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <p className="font-medium text-sm text-[#241C1B]">{svc.name}</p>
-                                {svc.isCustom && (
-                                  <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[#F5EAEB] text-[#6E2937]">
-                                    Custom
-                                  </span>
-                                )}
-                                {(svc.discountPercent || 0) > 0 && (
-                                  <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#6E2937] text-[#F3E5C8]">
-                                    {svc.discountPercent}% OFF
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-[#6E5C59] mt-0.5 tabular-nums">
-                                {svc.category} ·{' '}
-                                {svc.originalPrice ? (
-                                  <>
-                                    <span className="line-through mr-1">
-                                      {formatINR(svc.originalPrice)}
+                  {discountMatches.length === 0 ? (
+                    <div className="py-10 text-center text-sm text-[#6E5C59] border border-dashed border-[#DFD2C8] rounded-lg bg-[#FAF7F2]">
+                      {manageFilter === 'hidden'
+                        ? 'No hidden services right now. Built-in services you delete appear here and can be restored anytime.'
+                        : 'No services match this filter or search.'}
+                    </div>
+                  ) : (
+                    <div className="max-h-[480px] overflow-y-auto divide-y divide-[#EFE6E3] border border-[#E7DCD6] rounded-lg">
+                      {discountMatches.map((svc) => {
+                        const isHiddenView = manageFilter === 'hidden';
+                        const isEditing = !showEditModal && editingService?.id === svc.id;
+                        const previewBase = Math.max(0, Math.round(Number(editBasePrice || 0)));
+                        const previewPct = Math.min(
+                          90,
+                          Math.max(0, Math.round(Number(editDiscountPct || 0)))
+                        );
+                        return (
+                          <div key={svc.id} className="p-4 bg-white space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <p className="font-medium text-sm text-[#241C1B]">{svc.name}</p>
+                                  {svc.isCustom && (
+                                    <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[#F5EAEB] text-[#6E2937]">
+                                      Custom
                                     </span>
-                                    <strong className="text-[#6E2937]">
-                                      {formatINR(svc.price)}
-                                    </strong>
-                                  </>
-                                ) : (
-                                  <strong>{formatINR(svc.price)}</strong>
-                                )}
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  isEditing ? setEditingService(null) : startEditDiscount(svc)
-                                }
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded border border-[#C7A76C] text-[#241C1B] hover:bg-[#FAF7F2] cursor-pointer"
-                              >
-                                <Tag className="w-3 h-3 text-[#A68246]" />
-                                <span>{isEditing ? 'Close' : 'Set Offer'}</span>
-                              </button>
-                              {svc.isCustom && (
-                                <button
-                                  type="button"
-                                  disabled={deletingId === svc.id}
-                                  onClick={() => handleDeleteCustom(svc)}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-[#E6C5CB] text-[#8C3949] hover:bg-[#FDF4F5] disabled:opacity-50 cursor-pointer"
-                                  aria-label={`Delete ${svc.name}`}
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
-                              )}
-                            </div>
-                          </div>
+                                  )}
+                                  {svc.hasPriceOverride && !isHiddenView && (
+                                    <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-[#F4EAD7] text-[#7D5618]">
+                                      Price Edited
+                                    </span>
+                                  )}
+                                  {(svc.discountPercent || 0) > 0 && !isHiddenView && (
+                                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#6E2937] text-[#F3E5C8]">
+                                      {svc.discountPercent}% OFF
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-[#6E5C59] mt-0.5 tabular-nums">
+                                  {svc.category} ·{' '}
+                                  {svc.originalPrice ? (
+                                    <>
+                                      <span className="line-through mr-1">
+                                        {formatINR(svc.originalPrice)}
+                                      </span>
+                                      <strong className="text-[#6E2937]">
+                                        {formatINR(svc.price)}
+                                      </strong>
+                                    </>
+                                  ) : (
+                                    <strong>{formatINR(svc.price)}</strong>
+                                  )}
+                                  {svc.hasPriceOverride && svc.defaultPrice && (
+                                    <span className="ml-2 text-[#8C7A77]">
+                                      (Default {formatINR(svc.defaultPrice)})
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
 
-                          {isEditing && (
-                            <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-[#F4ECE7]">
-                              <div className="w-28">
-                                <label className="block text-[11px] font-medium text-[#5F4F4D] mb-1">
-                                  Discount %
-                                </label>
-                                <input
-                                  type="number"
-                                  min={0}
-                                  max={90}
-                                  value={editDiscountPct}
-                                  onChange={(e) => setEditDiscountPct(e.target.value)}
-                                  placeholder="20"
-                                  className="w-full px-3 py-1.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B]"
-                                />
-                              </div>
-                              <div className="flex-1 min-w-[160px]">
-                                <label className="block text-[11px] font-medium text-[#5F4F4D] mb-1">
-                                  Offer Label (optional)
-                                </label>
-                                <input
-                                  type="text"
-                                  maxLength={40}
-                                  value={editDiscountLabel}
-                                  onChange={(e) => setEditDiscountLabel(e.target.value)}
-                                  placeholder="Festive Offer"
-                                  className="w-full px-3 py-1.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B]"
-                                />
-                              </div>
-                              <div className="text-xs text-[#6E2937] font-medium pb-2 tabular-nums">
-                                New Price:{' '}
-                                {formatINR(
-                                  computeDiscountedPrice(
-                                    basePrice,
-                                    Math.max(0, Math.round(Number(editDiscountPct || 0)))
-                                  )
+                              <div className="flex items-center gap-2 shrink-0">
+                                {isHiddenView ? (
+                                  <button
+                                    type="button"
+                                    disabled={restoringId === svc.id}
+                                    onClick={() => handleRestoreService(svc)}
+                                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold rounded border border-emerald-600/40 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 disabled:opacity-50 cursor-pointer"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    <span>{restoringId === svc.id ? 'Restoring...' : 'Restore'}</span>
+                                  </button>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        isEditing ? closeEditor() : startEditService(svc, false)
+                                      }
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded border border-[#C7A76C] text-[#241C1B] hover:bg-[#FAF7F2] cursor-pointer"
+                                    >
+                                      <Pencil className="w-3 h-3 text-[#A68246]" />
+                                      <span>{isEditing ? 'Close' : 'Edit Price / Offer'}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={deletingId === svc.id}
+                                      onClick={() => setDeleteTarget(svc)}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded border border-[#E6C5CB] text-[#8C3949] hover:bg-[#FDF4F5] disabled:opacity-50 cursor-pointer"
+                                      aria-label={`Delete ${svc.name}`}
+                                      title={`Delete ${svc.name}`}
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </>
                                 )}
                               </div>
-                              <button
-                                type="button"
-                                disabled={savingDiscount}
-                                onClick={() => handleSaveDiscount(svc, false)}
-                                className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] disabled:opacity-60 cursor-pointer"
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                                <span>{savingDiscount ? 'Saving...' : 'Save'}</span>
-                              </button>
-                              {(svc.discountPercent || 0) > 0 && (
+                            </div>
+
+                            {isEditing && (
+                              <div className="flex flex-wrap items-end gap-3 pt-3 border-t border-[#F4ECE7]">
+                                <div className="w-32">
+                                  <label className="block text-[11px] font-medium text-[#5F4F4D] mb-1">
+                                    Base Price (₹)
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={1}
+                                    max={500000}
+                                    value={editBasePrice}
+                                    onChange={(e) => setEditBasePrice(e.target.value)}
+                                    className="w-full px-3 py-1.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B]"
+                                  />
+                                </div>
+                                <div className="w-24">
+                                  <label className="block text-[11px] font-medium text-[#5F4F4D] mb-1">
+                                    Discount %
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={90}
+                                    value={editDiscountPct}
+                                    onChange={(e) => setEditDiscountPct(e.target.value)}
+                                    placeholder="0"
+                                    className="w-full px-3 py-1.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B]"
+                                  />
+                                </div>
+                                <div className="flex-1 min-w-[150px]">
+                                  <label className="block text-[11px] font-medium text-[#5F4F4D] mb-1">
+                                    Offer Label (optional)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    maxLength={40}
+                                    value={editDiscountLabel}
+                                    onChange={(e) => setEditDiscountLabel(e.target.value)}
+                                    placeholder="Festive Offer"
+                                    className="w-full px-3 py-1.5 text-sm bg-[#FAF7F2] border border-[#E7DCD6] rounded-md text-[#241C1B]"
+                                  />
+                                </div>
+                                <div className="text-xs text-[#6E2937] font-semibold pb-2 tabular-nums">
+                                  Final: {formatINR(computeDiscountedPrice(previewBase, previewPct))}
+                                </div>
                                 <button
                                   type="button"
                                   disabled={savingDiscount}
-                                  onClick={() => handleSaveDiscount(svc, true)}
-                                  className="px-3 py-2 text-xs font-medium text-[#5F4F4D] border border-[#E7DCD6] rounded-md hover:bg-[#FAF7F2] disabled:opacity-60 cursor-pointer"
+                                  onClick={() => handleSaveServiceChanges(svc)}
+                                  className="inline-flex items-center gap-1 px-4 py-2 text-xs font-medium text-white bg-[#8C3949] rounded-md hover:bg-[#6E2937] disabled:opacity-60 cursor-pointer"
                                 >
-                                  Remove Offer
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>{savingDiscount ? 'Saving...' : 'Save'}</span>
                                 </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                                {(svc.discountPercent || 0) > 0 && (
+                                  <button
+                                    type="button"
+                                    disabled={savingDiscount}
+                                    onClick={() =>
+                                      handleSaveServiceChanges(svc, { clearOffer: true })
+                                    }
+                                    className="px-3 py-2 text-xs font-medium text-[#5F4F4D] border border-[#E7DCD6] rounded-md hover:bg-[#FAF7F2] disabled:opacity-60 cursor-pointer"
+                                  >
+                                    Remove Offer
+                                  </button>
+                                )}
+                                {!svc.isCustom && svc.hasPriceOverride && (
+                                  <button
+                                    type="button"
+                                    disabled={savingDiscount}
+                                    onClick={() =>
+                                      handleSaveServiceChanges(svc, { resetPrice: true })
+                                    }
+                                    className="px-3 py-2 text-xs font-medium text-[#7D5618] border border-[#E5D3B3] bg-[#FAF6EE] rounded-md hover:bg-[#F1E5CF] disabled:opacity-60 cursor-pointer"
+                                  >
+                                    Reset Price ({formatINR(svc.defaultPrice || svc.price)})
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               )}
             </motion.section>
@@ -901,7 +1135,8 @@ export function ServicesPage() {
                   Manage Services &amp; Offers
                 </h2>
                 <p className="text-xs text-[#CEC2BE] leading-relaxed">
-                  Enter your same Gallery Password to add extra services or apply discounts.
+                  Enter your same Gallery Password to add services, edit prices, apply discounts, or
+                  delete any service.
                 </p>
               </div>
 
@@ -957,6 +1192,207 @@ export function ServicesPage() {
                   {unlocking ? 'Verifying...' : 'Unlock Services Manager'}
                 </button>
               </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Price & Offer Modal (for editing any card directly) */}
+      <AnimatePresence>
+        {showEditModal && editingService && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeEditor}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-md w-full bg-white border border-[#C7A76C] rounded-2xl p-6 sm:p-7 text-[#241C1B] shadow-2xl space-y-5"
+            >
+              <button
+                type="button"
+                onClick={closeEditor}
+                aria-label="Close edit modal"
+                className="absolute top-3.5 right-3.5 p-1.5 rounded text-[#6E5C59] hover:text-[#181110] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A68246]">
+                  Edit Price &amp; Offer
+                </p>
+                <h3 className="font-serif text-2xl font-semibold text-[#181110] mt-0.5 pr-6">
+                  {editingService.name}
+                </h3>
+                <p className="text-xs text-[#6E5C59] mt-0.5">
+                  {editingService.category}
+                  {editingService.hasPriceOverride && editingService.defaultPrice
+                    ? ` · Default ${formatINR(editingService.defaultPrice)}`
+                    : ''}
+                </p>
+              </div>
+
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#241C1B] mb-1.5">
+                      Base Price (₹) *
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500000}
+                      autoFocus
+                      value={editBasePrice}
+                      onChange={(e) => setEditBasePrice(e.target.value)}
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#DFD2C8] rounded-md text-[#241C1B] focus:outline-none focus:border-[#681E31]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[#241C1B] mb-1.5">
+                      Discount % (0–90)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={90}
+                      value={editDiscountPct}
+                      onChange={(e) => setEditDiscountPct(e.target.value)}
+                      placeholder="0"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#DFD2C8] rounded-md text-[#241C1B] focus:outline-none focus:border-[#681E31]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#241C1B] mb-1.5">
+                    Offer Label (optional)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={40}
+                    value={editDiscountLabel}
+                    onChange={(e) => setEditDiscountLabel(e.target.value)}
+                    placeholder="e.g. Festive Offer"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F2] border border-[#DFD2C8] rounded-md text-[#241C1B] focus:outline-none focus:border-[#681E31]"
+                  />
+                </div>
+
+                <div className="p-3 rounded-lg bg-[#FAF6EE] border border-[#E6D6BC] flex items-center justify-between text-sm tabular-nums">
+                  <span className="text-[#5F4F4D]">Live Booking Price:</span>
+                  <strong className="text-lg text-[#681E31]">
+                    {formatINR(
+                      computeDiscountedPrice(
+                        Math.max(0, Math.round(Number(editBasePrice || 0))),
+                        Math.min(90, Math.max(0, Math.round(Number(editDiscountPct || 0))))
+                      )
+                    )}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-[#EFE6E3]">
+                {!editingService.isCustom && editingService.hasPriceOverride && (
+                  <button
+                    type="button"
+                    disabled={savingDiscount}
+                    onClick={() => handleSaveServiceChanges(editingService, { resetPrice: true })}
+                    className="mr-auto px-3 py-2 text-xs font-medium text-[#7D5618] border border-[#E5D3B3] bg-[#FAF6EE] rounded-md hover:bg-[#F1E5CF] disabled:opacity-60 cursor-pointer"
+                  >
+                    Reset Default
+                  </button>
+                )}
+                {(editingService.discountPercent || 0) > 0 && (
+                  <button
+                    type="button"
+                    disabled={savingDiscount}
+                    onClick={() => handleSaveServiceChanges(editingService, { clearOffer: true })}
+                    className="px-3 py-2 text-xs font-medium text-[#5F4F4D] border border-[#E7DCD6] rounded-md hover:bg-[#FAF7F2] disabled:opacity-60 cursor-pointer"
+                  >
+                    Remove Offer
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={closeEditor}
+                  className="px-4 py-2 text-xs font-medium text-[#5F4F4D] hover:text-[#181110] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingDiscount}
+                  onClick={() => handleSaveServiceChanges(editingService)}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-[#681E31] rounded-md hover:bg-[#4B1423] disabled:opacity-60 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{savingDiscount ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Delete Service Confirmation Modal (in-page, no window.confirm) */}
+      <AnimatePresence>
+        {deleteTarget && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => !deletingId && setDeleteTarget(null)}
+            className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-md w-full bg-white border border-[#E6C5CB] rounded-2xl p-6 sm:p-7 text-[#241C1B] shadow-2xl space-y-5"
+            >
+              <div className="flex items-start gap-3.5">
+                <div className="w-10 h-10 rounded-full bg-[#FDF1F3] border border-[#E6C5CB] flex items-center justify-center text-[#8C3949] shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-serif text-xl font-semibold text-[#181110]">
+                    Delete this service?
+                  </h3>
+                  <p className="text-sm font-medium text-[#681E31] mt-1">{deleteTarget.name}</p>
+                  <p className="text-xs text-[#5F4F4D] mt-2 leading-relaxed">
+                    {deleteTarget.isCustom
+                      ? 'This custom service will be permanently deleted from your studio menu and booking page.'
+                      : 'This service will be removed from Services, Booking, and AI Help immediately. You can restore it anytime from the Hidden tab in Services Manager.'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#F0E6E3]">
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={() => setDeleteTarget(null)}
+                  className="px-4 py-2 text-xs font-medium text-[#5F4F4D] border border-[#E7DCD6] rounded-md hover:bg-[#FAF7F2] disabled:opacity-60 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(deletingId)}
+                  onClick={handleConfirmDeleteService}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-semibold text-white bg-[#8C3949] rounded-md hover:bg-[#681E31] disabled:opacity-60 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>{deletingId ? 'Deleting...' : 'Delete Service'}</span>
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}

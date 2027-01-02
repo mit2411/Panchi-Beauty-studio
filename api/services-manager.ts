@@ -167,6 +167,7 @@ async function ensureServicesMetaTable(client: PgClient): Promise<void> {
     CREATE TABLE IF NOT EXISTS public.studio_services_meta (
       id text primary key,
       is_custom boolean not null default false,
+      is_hidden boolean not null default false,
       name text not null default '',
       category text not null default 'Makeup',
       description text not null default '',
@@ -176,6 +177,8 @@ async function ensureServicesMetaTable(client: PgClient): Promise<void> {
       sort_order integer not null default 500,
       updated_at timestamptz not null default now()
     );
+    ALTER TABLE public.studio_services_meta
+      ADD COLUMN IF NOT EXISTS is_hidden boolean not null default false;
     ALTER TABLE public.studio_services_meta ENABLE ROW LEVEL SECURITY;
   `);
   await client
@@ -204,6 +207,7 @@ function mapServiceMetaRow(row: Record<string, unknown>) {
   return {
     id: String(row.id || ''),
     isCustom: Boolean(row.is_custom),
+    isHidden: Boolean(row.is_hidden),
     name: String(row.name || ''),
     category: String(row.category || 'Makeup') as ValidCategory,
     description: String(row.description || ''),
@@ -228,7 +232,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         const rows = await withPg(cfg.dbUrl, async (client) => {
           await ensureServicesMetaTable(client);
           const q = await client.query(
-            `SELECT id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order
+            `SELECT id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order
              FROM public.studio_services_meta
              ORDER BY is_custom ASC, sort_order ASC, updated_at DESC
              LIMIT 500`
@@ -242,12 +246,22 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
-        const { data, error } = await admin
+        let { data, error } = await admin
           .from('studio_services_meta')
-          .select('id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order')
+          .select('id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order')
           .order('is_custom', { ascending: true })
           .order('sort_order', { ascending: true })
           .limit(500);
+        if (error && /is_hidden/i.test(error.message)) {
+          const fallback = await admin
+            .from('studio_services_meta')
+            .select('id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order')
+            .order('is_custom', { ascending: true })
+            .order('sort_order', { ascending: true })
+            .limit(500);
+          data = fallback.data as typeof data;
+          error = fallback.error;
+        }
         if (!error && data) {
           return res.status(200).json({
             ok: true,
@@ -354,9 +368,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           await ensureServicesMetaTable(client);
           const ins = await client.query(
             `INSERT INTO public.studio_services_meta
-               (id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order, updated_at)
-             VALUES ($1, true, $2, $3, $4, $5, $6, $7, 900, now())
-             RETURNING id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order`,
+               (id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order, updated_at)
+             VALUES ($1, true, false, $2, $3, $4, $5, $6, $7, 900, now())
+             RETURNING id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order`,
             [newId, name, category, safeDesc, basePrice, discountPercent, discountLabel]
           );
           return ins.rows[0] as Record<string, unknown>;
@@ -392,14 +406,16 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
   }
 
-  // UPDATE DISCOUNT / OFFER ON ANY EXISTING OR CUSTOM SERVICE
+  // UPDATE PRICE, DISCOUNT & OFFER LABEL ON ANY EXISTING OR CUSTOM SERVICE
   if (action === 'update_discount') {
     const id = String(body.id || '').trim();
     const isCustom = Boolean(body.isCustom);
+    const resetBasePrice = Boolean(body.resetBasePrice);
     const discountPercent = Math.round(Number(body.discountPercent || 0));
     const discountLabel = String(body.discountLabel || '').trim().slice(0, 40);
-    const rawPrice =
-      body.basePrice !== undefined && body.basePrice !== null && String(body.basePrice).trim() !== ''
+    const rawPrice = resetBasePrice
+      ? 0
+      : body.basePrice !== undefined && body.basePrice !== null && String(body.basePrice).trim() !== ''
         ? Math.round(Number(body.basePrice))
         : null;
 
@@ -411,9 +427,32 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         .status(400)
         .json({ ok: false, error: 'Discount percentage must be between 0 and 90%.' });
     }
-    if (rawPrice !== null && (!Number.isFinite(rawPrice) || rawPrice < 0 || rawPrice > 500000)) {
-      return res.status(400).json({ ok: false, error: 'Invalid base price.' });
+    if (
+      rawPrice !== null &&
+      (!Number.isFinite(rawPrice) ||
+        (isCustom ? rawPrice <= 0 : rawPrice < 0) ||
+        rawPrice > 500000)
+    ) {
+      return res.status(400).json({
+        ok: false,
+        error: isCustom
+          ? 'Please enter a valid price between ₹1 and ₹5,00,000.'
+          : 'Please enter a valid price between ₹0 and ₹5,00,000.',
+      });
     }
+
+    const emptyRow = {
+      id,
+      is_custom: false,
+      is_hidden: false,
+      name: '',
+      category: 'Makeup',
+      description: '',
+      base_price: 0,
+      discount_percent: 0,
+      discount_label: '',
+      sort_order: 500,
+    };
 
     try {
       let row: Record<string, unknown>;
@@ -428,66 +467,48 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
                    base_price = COALESCE($4, base_price),
                    updated_at = now()
                WHERE id = $1 AND is_custom = true
-               RETURNING id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order`,
+               RETURNING id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order`,
               [id, discountPercent, discountLabel, rawPrice]
             );
             if (!upd.rows[0]) throw new Error('Custom service not found.');
             return upd.rows[0] as Record<string, unknown>;
           }
 
-          if (discountPercent === 0 && !discountLabel && (rawPrice === null || rawPrice === 0)) {
-            await client.query(
-              `DELETE FROM public.studio_services_meta WHERE id = $1 AND is_custom = false`,
-              [id]
-            );
-            return {
-              id,
-              is_custom: false,
-              name: '',
-              category: 'Makeup',
-              description: '',
-              base_price: 0,
-              discount_percent: 0,
-              discount_label: '',
-              sort_order: 500,
-            };
-          }
-
+          // Upsert built-in service override while preserving existing base_price (unless explicitly set/reset) and is_hidden
           const up = await client.query(
             `INSERT INTO public.studio_services_meta
-               (id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order, updated_at)
-             VALUES ($1, false, '', 'Makeup', '', COALESCE($4, 0), $2, $3, 500, now())
+               (id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order, updated_at)
+             VALUES ($1, false, false, '', 'Makeup', '', COALESCE($4, 0), $2, $3, 500, now())
              ON CONFLICT (id) DO UPDATE SET
                discount_percent = EXCLUDED.discount_percent,
                discount_label = EXCLUDED.discount_label,
                base_price = CASE WHEN $4 IS NOT NULL THEN EXCLUDED.base_price ELSE public.studio_services_meta.base_price END,
                updated_at = now()
-             RETURNING id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order`,
+             RETURNING id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order`,
             [id, discountPercent, discountLabel, rawPrice]
           );
-          return up.rows[0] as Record<string, unknown>;
+          const saved = up.rows[0] as Record<string, unknown>;
+          // Keep table clean if built-in override is completely back to default
+          if (
+            !saved.is_hidden &&
+            Number(saved.base_price || 0) === 0 &&
+            Number(saved.discount_percent || 0) === 0 &&
+            !String(saved.discount_label || '').trim()
+          ) {
+            await client.query(
+              `DELETE FROM public.studio_services_meta WHERE id = $1 AND is_custom = false`,
+              [id]
+            );
+            return emptyRow;
+          }
+          return saved;
         });
       } else {
         const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
-        if (!isCustom && discountPercent === 0 && !discountLabel && (rawPrice === null || rawPrice === 0)) {
-          await admin.from('studio_services_meta').delete().eq('id', id).eq('is_custom', false);
-          row = {
-            id,
-            is_custom: false,
-            name: '',
-            category: 'Makeup',
-            description: '',
-            base_price: 0,
-            discount_percent: 0,
-            discount_label: '',
-            sort_order: 500,
-          };
-        } else {
+        if (isCustom) {
           const payload: Record<string, unknown> = {
-            id,
-            is_custom: isCustom,
             discount_percent: discountPercent,
             discount_label: discountLabel,
             updated_at: new Date().toISOString(),
@@ -495,24 +516,128 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
           if (rawPrice !== null) payload.base_price = rawPrice;
           const { data, error } = await admin
             .from('studio_services_meta')
-            .upsert(payload, { onConflict: 'id' })
-            .select('id, is_custom, name, category, description, base_price, discount_percent, discount_label, sort_order')
+            .update(payload)
+            .eq('id', id)
+            .eq('is_custom', true)
+            .select('id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order')
             .single();
-          if (error || !data) throw new Error(error?.message || 'Unable to update discount.');
+          if (error || !data) throw new Error(error?.message || 'Custom service not found.');
           row = data as Record<string, unknown>;
+        } else {
+          const existingResp = await admin
+            .from('studio_services_meta')
+            .select('base_price, is_hidden')
+            .eq('id', id)
+            .maybeSingle();
+          const nextBasePrice =
+            rawPrice !== null ? rawPrice : Number(existingResp.data?.base_price || 0);
+          const existingHidden = Boolean(existingResp.data?.is_hidden);
+
+          if (!existingHidden && nextBasePrice === 0 && discountPercent === 0 && !discountLabel) {
+            await admin.from('studio_services_meta').delete().eq('id', id).eq('is_custom', false);
+            row = emptyRow;
+          } else {
+            const { data, error } = await admin
+              .from('studio_services_meta')
+              .upsert(
+                {
+                  id,
+                  is_custom: false,
+                  is_hidden: existingHidden,
+                  base_price: nextBasePrice,
+                  discount_percent: discountPercent,
+                  discount_label: discountLabel,
+                  updated_at: new Date().toISOString(),
+                },
+                { onConflict: 'id' }
+              )
+              .select('id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order')
+              .single();
+            if (error || !data) throw new Error(error?.message || 'Unable to update service.');
+            row = data as Record<string, unknown>;
+          }
         }
       }
       return res.status(200).json({ ok: true, entry: mapServiceMetaRow(row) });
     } catch (err) {
       return res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Unable to save discount.',
+        error: err instanceof Error ? err.message : 'Unable to save service changes.',
       });
     }
   }
 
-  // DELETE CUSTOM SERVICE ONLY (protects built-in 100 services)
-  if (action === 'delete_custom') {
+  // DELETE ANY SERVICE (hard-deletes custom services, soft-hides built-in services so they can be restored)
+  if (action === 'delete_service' || action === 'delete_custom') {
+    const id = String(body.id || '').trim();
+    const isCustomHint = action === 'delete_custom' || Boolean(body.isCustom);
+    if (!isSafeServiceId(id)) {
+      return res.status(400).json({ ok: false, error: 'Invalid service ID.' });
+    }
+    try {
+      let mode: 'deleted' | 'hidden' = isCustomHint ? 'deleted' : 'hidden';
+      if (cfg.dbUrl) {
+        await withPg(cfg.dbUrl, async (client) => {
+          await ensureServicesMetaTable(client);
+          const delCustom = await client.query(
+            `DELETE FROM public.studio_services_meta WHERE id = $1 AND is_custom = true RETURNING id`,
+            [id]
+          );
+          if (delCustom.rows.length > 0 || action === 'delete_custom') {
+            mode = 'deleted';
+            return;
+          }
+          await client.query(
+            `INSERT INTO public.studio_services_meta
+               (id, is_custom, is_hidden, name, category, description, base_price, discount_percent, discount_label, sort_order, updated_at)
+             VALUES ($1, false, true, '', 'Makeup', '', 0, 0, '', 500, now())
+             ON CONFLICT (id) DO UPDATE SET
+               is_hidden = true,
+               updated_at = now()`,
+            [id]
+          );
+          mode = 'hidden';
+        });
+      } else {
+        const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
+        const delResp = await admin
+          .from('studio_services_meta')
+          .delete()
+          .eq('id', id)
+          .eq('is_custom', true)
+          .select('id');
+        if (delResp.error) throw new Error(delResp.error.message);
+        if ((delResp.data && delResp.data.length > 0) || action === 'delete_custom') {
+          mode = 'deleted';
+        } else {
+          const { error } = await admin
+            .from('studio_services_meta')
+            .upsert(
+              {
+                id,
+                is_custom: false,
+                is_hidden: true,
+                updated_at: new Date().toISOString(),
+              },
+              { onConflict: 'id' }
+            );
+          if (error) throw new Error(error.message);
+          mode = 'hidden';
+        }
+      }
+      return res.status(200).json({ ok: true, mode });
+    } catch (err) {
+      return res.status(500).json({
+        ok: false,
+        error: err instanceof Error ? err.message : 'Unable to delete service.',
+      });
+    }
+  }
+
+  // RESTORE A PREVIOUSLY DELETED/HIDDEN BUILT-IN SERVICE
+  if (action === 'restore_service') {
     const id = String(body.id || '').trim();
     if (!isSafeServiceId(id)) {
       return res.status(400).json({ ok: false, error: 'Invalid service ID.' });
@@ -521,27 +646,52 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       if (cfg.dbUrl) {
         await withPg(cfg.dbUrl, async (client) => {
           await ensureServicesMetaTable(client);
-          await client.query(
-            `DELETE FROM public.studio_services_meta WHERE id = $1 AND is_custom = true`,
+          const upd = await client.query(
+            `UPDATE public.studio_services_meta
+             SET is_hidden = false, updated_at = now()
+             WHERE id = $1 AND is_custom = false
+             RETURNING base_price, discount_percent, discount_label`,
             [id]
           );
+          const saved = upd.rows[0] as Record<string, unknown> | undefined;
+          if (
+            saved &&
+            Number(saved.base_price || 0) === 0 &&
+            Number(saved.discount_percent || 0) === 0 &&
+            !String(saved.discount_label || '').trim()
+          ) {
+            await client.query(
+              `DELETE FROM public.studio_services_meta WHERE id = $1 AND is_custom = false`,
+              [id]
+            );
+          }
         });
       } else {
         const admin = createClient(cfg.supabaseUrl, cfg.serviceRoleKey, {
           auth: { persistSession: false, autoRefreshToken: false },
         });
-        const { error } = await admin
+        const { data, error } = await admin
           .from('studio_services_meta')
-          .delete()
+          .update({ is_hidden: false, updated_at: new Date().toISOString() })
           .eq('id', id)
-          .eq('is_custom', true);
+          .eq('is_custom', false)
+          .select('base_price, discount_percent, discount_label')
+          .maybeSingle();
         if (error) throw new Error(error.message);
+        if (
+          data &&
+          Number(data.base_price || 0) === 0 &&
+          Number(data.discount_percent || 0) === 0 &&
+          !String(data.discount_label || '').trim()
+        ) {
+          await admin.from('studio_services_meta').delete().eq('id', id).eq('is_custom', false);
+        }
       }
       return res.status(200).json({ ok: true });
     } catch (err) {
       return res.status(500).json({
         ok: false,
-        error: err instanceof Error ? err.message : 'Unable to delete service.',
+        error: err instanceof Error ? err.message : 'Unable to restore service.',
       });
     }
   }

@@ -3,12 +3,14 @@ import { SERVICES, ServiceCategory, StudioService } from '../lib/services';
 import {
   ServiceMetaEntry,
   fetchServiceMetaEntries,
+  getHiddenBuiltInServices,
   groupServicesByCategory,
   mergeServicesWithMeta,
 } from '../lib/servicesManager';
 
 interface ServicesContextValue {
   services: StudioService[];
+  hiddenServices: StudioService[];
   metaEntries: ServiceMetaEntry[];
   groupedServices: { category: ServiceCategory; services: StudioService[] }[];
   refreshServices: () => Promise<void>;
@@ -19,6 +21,7 @@ const defaultGrouped = groupServicesByCategory(SERVICES);
 
 const ServicesContext = createContext<ServicesContextValue>({
   services: SERVICES,
+  hiddenServices: [],
   metaEntries: [],
   groupedServices: defaultGrouped,
   refreshServices: async () => {},
@@ -38,6 +41,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   }, [refreshServices]);
 
   const services = useMemo(() => mergeServicesWithMeta(metaEntries), [metaEntries]);
+  const hiddenServices = useMemo(() => getHiddenBuiltInServices(metaEntries), [metaEntries]);
   const groupedServices = useMemo(() => groupServicesByCategory(services), [services]);
 
   const getServiceById = useCallback(
@@ -48,12 +52,13 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
   const value = useMemo(
     () => ({
       services,
+      hiddenServices,
       metaEntries,
       groupedServices,
       refreshServices,
       getServiceById,
     }),
-    [services, metaEntries, groupedServices, refreshServices, getServiceById]
+    [services, hiddenServices, metaEntries, groupedServices, refreshServices, getServiceById]
   );
 
   return <ServicesContext.Provider value={value}>{children}</ServicesContext.Provider>;
